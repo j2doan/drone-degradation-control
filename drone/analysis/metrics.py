@@ -54,7 +54,10 @@ def tilt_deg(df):
 
 
 def fault_onset_index(df):
-    """Row of the first step with fault_active == 1, or None (no fault, or no fault columns)."""
+    """Row of the first step with fault_active == 1, or None.
+
+    None means the flight has no fault, or the CSV has no fault columns.
+    """
     if "fault_active" not in df:
         return None
     hits = np.flatnonzero(df["fault_active"].to_numpy() > 0.5)

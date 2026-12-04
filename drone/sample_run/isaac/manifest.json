@@ -1,6 +1,6 @@
 {
-  "created": "2026-11-15T19:21:09-08:00",
-  "command": "--name sample_isaac --seeds 1 2 3 4 5 6 7 8 9 10 --headless",
+  "created": "2026-11-27T20:12:44-08:00",
+  "command": "--name sample_isaac --seeds 1 2 3 4 5 6 7 8 9 10 --headless --drones d0 d1 d2 --d2 training/d2_residual_ppo_memory/policy.pt --d2_k 4",
   "sim": "isaac",
   "isaaclab_revision": "49139e160130162815dac27da335826d0d1e7fc0",
   "python": "3.12.13",
@@ -94,16 +94,32 @@
       10
     ],
     "overwrite": false,
-    "drones": null,
+    "d2_k": 4,
+    "summary_only": false,
+    "drones": [
+      "d0",
+      "d1",
+      "d2"
+    ],
     "hide_ui": true,
     "physics_gpu": 0
+  },
+  "policies": {
+    "d1": {
+      "path": "training/d1_residual_ppo/policy.pt",
+      "sha256": "ea522ebc9bcb1cfa43b802dbfeb7e6fd0ede643f3ec4bd49e10ea4a0e7a2b794"
+    },
+    "d2": {
+      "path": "training/d2_residual_ppo_memory/policy.pt",
+      "sha256": "37451ce8d6d12fcdcaee480db3b3e56515217d7a45ad91e3efee5feefbec15e3"
+    }
   },
   "code_sha256": {
     "01_inspect_drone.py": "51bd9d8889d2",
     "02_fly_one.py": "ec6e5bef8c7a",
-    "03_fly_batch.py": "f01b3bf15775",
+    "03_fly_batch.py": "ff69c77c7a57",
     "analysis/__init__.py": "00cabb326c32",
-    "analysis/metrics.py": "9067db66231a",
+    "analysis/metrics.py": "9bbdfdf43491",
     "analysis/plots.py": "e6c91bb345f6",
     "analysis/route.py": "ee2bdbace623",
     "controllers/__init__.py": "29299d59016a",
@@ -111,7 +127,7 @@
     "controllers/test_pid.py": "37ea9dd9ef49",
     "core/__init__.py": "e3b0c44298fc",
     "core/drone_registry.py": "b7b309ed97da",
-    "core/flight_setup.py": "3fea3838c9e2",
+    "core/flight_setup.py": "9e0fb761c12a",
     "core/test_drone_registry.py": "10aeb6ff9792",
     "faults/__init__.py": "b6dcb98f920f",
     "faults/test_faults.py": "cf52fcc26be1",
@@ -139,6 +155,14 @@
     "training/d1_residual_ppo/test_selection.py": "40ddf39aac06",
     "training/d1_residual_ppo/train_d1.py": "7388155bc75a",
     "training/d1_residual_ppo/tune_d1.py": "a6aed7f7cb49",
+    "training/d2_residual_ppo_memory/__init__.py": "e3b0c44298fc",
+    "training/d2_residual_ppo_memory/history_policy.py": "309844966d44",
+    "training/d2_residual_ppo_memory/plumbing_check.py": "d4067bb3aa87",
+    "training/d2_residual_ppo_memory/select_d2.py": "f2ed1898825f",
+    "training/d2_residual_ppo_memory/test_history_policy.py": "171912206c1a",
+    "training/d2_residual_ppo_memory/test_select_d2.py": "b8ad61ce2077",
+    "training/d2_residual_ppo_memory/test_train_d2.py": "7211de849c17",
+    "training/d2_residual_ppo_memory/train_d2.py": "68ff4fa46c86",
     "training/shared/__init__.py": "e3b0c44298fc",
     "training/shared/batched_sim.py": "c2ecc651495c",
     "training/shared/check_batched_sim.py": "3f4c771d9be6",

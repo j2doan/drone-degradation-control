@@ -249,6 +249,17 @@ def make_receipt(args) -> dict:
             continue
         digest = hashlib.sha256(p.read_bytes()).hexdigest()
         code[str(rel).replace("\\", "/")] = digest[:12]
+    # the policy files the batch can fly (pathlib.Path, so not kept in "settings")
+    policies = {}
+    for drone in ("d1", "d2"):
+        path = getattr(args, drone, None)
+        if path is not None:
+            digest = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+            try:  # relative to the drone folder, so the receipt names no machine
+                shown = pathlib.Path(path).resolve().relative_to(drone_dir).as_posix()
+            except ValueError:
+                shown = pathlib.Path(path).name
+            policies[drone] = {"path": shown, "sha256": digest}
     return {
         "created": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "command": " ".join(sys.argv[1:]),
@@ -266,5 +277,6 @@ def make_receipt(args) -> dict:
             for k, v in vars(args).items()
             if isinstance(v, (int, float, str, bool, list, type(None)))
         },
+        "policies": policies,
         "code_sha256": code,
     }
