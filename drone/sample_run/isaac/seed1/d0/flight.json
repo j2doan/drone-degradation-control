@@ -69,20 +69,20 @@
   },
   "metrics": {
     "final_dist_to_B": NaN,
-    "path_length": 9.433937969519745,
-    "max_deviation": 1.6517880112036114,
-    "mean_deviation": 0.9526172059195601,
-    "max_sideways_drift": 0.6996369529040017,
+    "path_length": 9.437097246924807,
+    "max_deviation": 1.6414701505584826,
+    "mean_deviation": 0.9328379464472142,
+    "max_sideways_drift": 0.6649039240683379,
     "time_to_arrive": NaN,
-    "max_tilt_deg": 9.65701902714047,
+    "max_tilt_deg": 9.638337784544913,
     "duration_s": 15.42,
-    "smoothness": 0.014323227600364833,
+    "smoothness": 0.018170383615097957,
     "fault_motor": 1,
     "fault_loss": 0.4801854785303742,
     "fault_onset_t": 4.22,
-    "max_alt_loss_after_fault": 1.5657311628760389,
+    "max_alt_loss_after_fault": 1.5162463569046214,
     "recovery_time": NaN,
     "crashed": true,
-    "crash_t": 5.95
+    "crash_t": 5.98
   }
 }
