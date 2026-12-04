@@ -1,0 +1,137 @@
+{
+  "created": "2026-11-15T19:21:24-08:00",
+  "command": "--sim mujoco --name sample_mujoco --seeds 1 2 3 4 5 6 7 8 9 10 --headless",
+  "sim": "mujoco",
+  "mujoco": "3.17.0",
+  "drone_model": "ARL Robot 1 clone (mujoco_backend.model_xml)",
+  "python": "3.14.6",
+  "torch": "2.15.0+cpu",
+  "gpu": null,
+  "controller": "pid",
+  "pid_gains": {
+    "kp_pos": [
+      3.0,
+      3.0,
+      1.75
+    ],
+    "ki_pos": [
+      0.05,
+      0.05,
+      1.0
+    ],
+    "kd_pos": [
+      3.0,
+      3.0,
+      1.75
+    ],
+    "i_pos_limit": [
+      0.3,
+      0.3,
+      1.5
+    ],
+    "i_vel_zone": 0.2,
+    "i_pos_zone": 1.0,
+    "kp_att": [
+      1.725,
+      1.725,
+      0.325
+    ],
+    "ki_att": [
+      1.0,
+      1.0,
+      0.2
+    ],
+    "kd_att": [
+      0.45,
+      0.45,
+      0.0825
+    ],
+    "i_att_limit": [
+      0.5,
+      0.5,
+      1.0
+    ],
+    "max_tilt": 1.047
+  },
+  "max_motor_thrust_n": 6.0,
+  "sim_dt_s": 0.01,
+  "settings": {
+    "sim": "mujoco",
+    "speed": 0.5,
+    "hold": 3.0,
+    "max_steps": -1,
+    "controller": "pid",
+    "fault": "random",
+    "fault_motor": 0,
+    "fault_loss": 0.25,
+    "fault_onset": 4.0,
+    "max_thrust": 6.0,
+    "headless": true,
+    "name": "sample_mujoco",
+    "runs": 5,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "overwrite": false,
+    "drones": null,
+    "visualizer": [],
+    "device": "cpu"
+  },
+  "code_sha256": {
+    "01_inspect_drone.py": "51bd9d8889d2",
+    "02_fly_one.py": "ec6e5bef8c7a",
+    "03_fly_batch.py": "f01b3bf15775",
+    "analysis/__init__.py": "00cabb326c32",
+    "analysis/metrics.py": "9067db66231a",
+    "analysis/plots.py": "e6c91bb345f6",
+    "analysis/route.py": "ee2bdbace623",
+    "controllers/__init__.py": "29299d59016a",
+    "controllers/pid.py": "7eea4ecc4af0",
+    "controllers/test_pid.py": "37ea9dd9ef49",
+    "core/__init__.py": "e3b0c44298fc",
+    "core/drone_registry.py": "b7b309ed97da",
+    "core/flight_setup.py": "3fea3838c9e2",
+    "core/test_drone_registry.py": "10aeb6ff9792",
+    "faults/__init__.py": "b6dcb98f920f",
+    "faults/test_faults.py": "cf52fcc26be1",
+    "faults/thrust_loss.py": "f26e82d352b8",
+    "motors/__init__.py": "53eda691be99",
+    "motors/test_thruster.py": "238e29b92745",
+    "motors/thruster.py": "cb6dd8706263",
+    "paths/__init__.py": "a12b04073cfc",
+    "paths/curve.py": "d371fa3cf559",
+    "paths/test_curve.py": "efbdd42a3f76",
+    "sensors/__init__.py": "0acf21073224",
+    "sensors/noise.py": "5d80c8f454b9",
+    "sensors/test_noise.py": "31ee00a13434",
+    "simulators/__init__.py": "e3b0c44298fc",
+    "simulators/isaac_backend.py": "f175948984f4",
+    "simulators/mujoco_backend.py": "0eccaa91d7da",
+    "simulators/test_mujoco_backend.py": "3aabdfa79652",
+    "training/__init__.py": "e3b0c44298fc",
+    "training/d1_residual_ppo/__init__.py": "e3b0c44298fc",
+    "training/d1_residual_ppo/hard_seeds.py": "76c355bea04e",
+    "training/d1_residual_ppo/results_table.py": "3fec00fcecca",
+    "training/d1_residual_ppo/rewards.py": "50d83e74aed0",
+    "training/d1_residual_ppo/select_d1.py": "c0cd3ca9237c",
+    "training/d1_residual_ppo/selection_weights.py": "e328a80220ab",
+    "training/d1_residual_ppo/test_selection.py": "40ddf39aac06",
+    "training/d1_residual_ppo/train_d1.py": "7388155bc75a",
+    "training/d1_residual_ppo/tune_d1.py": "a6aed7f7cb49",
+    "training/shared/__init__.py": "e3b0c44298fc",
+    "training/shared/batched_sim.py": "c2ecc651495c",
+    "training/shared/check_batched_sim.py": "3f4c771d9be6",
+    "training/shared/load_policy.py": "946063a03f2c",
+    "training/shared/test_batched_sim.py": "a15e78fd537d",
+    "training/shared/test_load_policy.py": "e0b6becaab86"
+  }
+}

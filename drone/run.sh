@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Launcher for Git Bash (Windows) or Linux. Usage, from anywhere:
 #     ./run.sh <script> [script options]
-#     ./run.sh 03_collect_data.py --name run1 --hold 10
-#     ./run.sh 01_inspect_env.py --headless
+#     ./run.sh 03_fly_batch.py --name run1 --hold 10
+#     ./run.sh 01_inspect_drone.py --headless
 #
 # It moves to your IsaacLab folder and runs the script with Isaac Lab's own Python (via `uv`).
 # With --sim mujoco it runs with drone/.venv-mujoco instead (no Isaac needed; setup in README.md).
@@ -16,7 +16,7 @@ ISAACLAB_DIR="${ISAACLAB_DIR:-/d/isaac/IsaacLab}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ $# -lt 1 ]; then
-    echo "Usage: ./run.sh <script> [options] (e.g. ./run.sh 03_collect_data.py --name run1)"
+    echo "Usage: ./run.sh <script> [options] (e.g. ./run.sh 03_fly_batch.py --name run1)"
     exit 1
 fi
 script="$1"

@@ -3,3 +3,4 @@ __pycache__/
 .venv-mujoco/
 data/*
 !data/.gitkeep
+.ruff_cache/

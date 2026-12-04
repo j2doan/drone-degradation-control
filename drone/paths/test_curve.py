@@ -26,6 +26,19 @@ SPEED = 0.5  # m/s
 SEEDS = range(300)
 
 
+def test_setpoints_match_setpoint():
+    # the batched version gives exactly the per-step targets, including after B
+    for seed in (0, 3, 11):
+        p = sample_path(seed)
+        times = np.arange(0.0, p.travel_time(SPEED) + 2.0, DT)
+        pos, vel = p.setpoints(times, SPEED)
+        for k in range(0, len(times), 97):
+            one_pos, one_vel = p.setpoint(times[k], SPEED)
+            assert np.allclose(pos[k], one_pos, atol=1e-9)
+            assert np.allclose(vel[k], one_vel, atol=1e-9)
+        assert np.allclose(vel[-1], 0.0) and np.allclose(pos[-1], p.goal)
+
+
 def test_deterministic():
     assert np.array_equal(sample_path(7).points, sample_path(7).points)
 

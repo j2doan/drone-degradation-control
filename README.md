@@ -1,338 +1,383 @@
 # Drone Degradation Control Adaptation through Proximal Policy Optimization
 
-Thrust-loss study on the ARL Robot 1 quadrotor, in Isaac Lab or MuJoCo. `drone/` flies the simulated quadrotor along
-random curved paths from A to B with a PID controller, knocks out part of one motor's thrust mid-flight, logs
-everything (true state, clean and noisy IMU, optional front camera), and scores and plots it. Runs are organised in
-batches: one folder per run name, one subfolder per seed and per drone.
+When one motor of a quadrotor suddenly loses part of its thrust in flight, can a learned
+controller keep it flying safely from A to B? This folder simulates the ARL Robot 1
+quadrotor (Isaac Sim, or MuJoCo on any CPU), flies it along random curved paths, knocks
+out part of one motor's thrust mid-flight, and logs, scores and plots every flight. A
+crash is an automatic fail.
 
-## The study
-Questions:
+## The drones
 
-1. When does a learned correction make a quadrotor more likely to survive than a well-tuned PID controller alone?
-2. How much recent flight history does that correction need?
-3. Can PPO alone outperform the other fault-control methods?
-
-| Drone | Controller | PPO | Status |
+| Drone | Controller | Learned part | Status |
 |---|---|---|---|
-| **D0** (baseline) | PID | none | **works** |
-| D1 | PID | residual PPO (adds a bounded correction to the PID) | slot ready (`drones.py`), no policy yet |
-| D2 | PID | residual PPO + memory of recent states | slot ready, no policy yet |
-| D3 | none | PPO from scratch (outputs the 4 thrusts) | slot ready, no policy yet |
+| **D0** (baseline) | PID | none | done |
+| **D1** | PID | residual PPO: adds a bounded correction to the PID's motor commands | **trained and selected** (`training/d1_residual_ppo/policy.pt`) |
+| D2 | PID | residual PPO with a memory of recent states | not built yet (slot in `core/drone_registry.py`, no policy) |
+| D3 | none | PPO from scratch: outputs the 4 motor thrusts | not built yet (slot in `core/drone_registry.py`, no policy) |
 
-Every seed defines one flight: a random curved path, a random fault (seed 0 is always the healthy reference) and the
-IMU noise. All drones fly the identical flights for the same seeds. `rl/` is reserved for the D1-D3 training code.
+| What the drone reads | D0 (PID) | D1 (PID + residual PPO) |
+|---|---|---|
+| Target position and velocity relative to the drone | yes | yes |
+| Orientation | yes | yes |
+| Spin rate | noisy gyro | noisy gyro |
+| Velocity | no | yes |
+| Acceleration | no | noisy accelerometer |
+| Previous motor commands | no | yes |
+| The fault itself | never | never |
 
-## Requirements
-- Isaac Lab installed with Isaac Sim (via its `uv` environment), on the **`develop`** branch, on a machine with an
-  NVIDIA GPU (Windows or native Linux; WSL does not work for Isaac Sim).
-- **Verified on Isaac Lab `develop` commit `49139e1`** (version 3.0.0, Windows 11, RTX 5070 laptop GPU). Newer `develop`
-  commits may rename APIs; if something breaks, please report the error together with `git log -1` of your IsaacLab.
-- Nothing else to install: numpy, pandas, matplotlib and torch come with Isaac Lab's environment.
-- **No Isaac Sim?** Every script also runs in **MuJoCo** on the CPU with `--sim mujoco` (setup and differences in
-  [MuJoCo](#mujoco-no-isaac-sim-needed) below). `controllers/`, `faults/`, `motors/`, `paths/`, `sensors/`, `analysis/`
-  and `drones.py` never import a simulator.
+D1 outputs a correction in [-1, 1] per motor, scaled and added to the PID's thrusts.
 
-## Setup (one time)
-1. Open `run.sh` (Git Bash / Linux) or `run.ps1` (Windows PowerShell) and set the Isaac Lab path at the top
-   (marked `EDIT THIS`). Or skip editing and set an `ISAACLAB_DIR` environment variable instead.
-2. That is all. No other path in `drone/` is machine-specific.
+Every **seed** defines one flight: a random curved path, a random fault (seed 0 is
+always healthy) and the sensor noise. All drones fly identical flights for the same
+seed.
 
-## How to run
-Use `./run.sh` in Git Bash / Linux, or `.\run.ps1` in PowerShell (`./run.sh` does not work in PowerShell):
+## Results
 
+**Validation set** (100 flights, MuJoCo, not the final test set: seeds 1-50 plus 50
+severe seeds with 40-49% thrust loss, the first of them seed 55). D1 (selected model) is
+the mean of 5 trainings; D0 is one run.
+
+| | Crash rate (survivable faults) | Never reaches B |
+|---|---|---|
+| D0 (PID) | 27.3% | 33.3% |
+| D1 | **1.8%** | **0.8%** |
+
+"Never reaches B" counts the survivable faults where the drone flies on without crashing
+but never comes within 0.10 m of B. The validation seeds were used for every choice
+(D1's reward), so these rates are not an independent test.
+
+**Sample run** (`sample_run/`, seeds 1-10, D0 and D1, both simulators):
+
+| Seed | Fault | Survivable | D0, Isaac | D1, Isaac | D0, MuJoCo | D1, MuJoCo |
+|---|---|---|---|---|---|---|
+| 1 | motor 1 loses 48% at 4.2 s | yes | **crash** at 5.95 s | recovers in 10.0 s, 0.047 m off | **crash** at 5.96 s | survives, ends 0.46 m short of B |
+| 2 | motor 3 loses 22% at 7.7 s | yes | recovers in 4.1 s, 0.018 m off | no drop, 0.008 m off | recovers in 4.2 s, 0.021 m off | no drop, 0.008 m off |
+| 3 | motor 3 loses 19% at 12.0 s | yes | recovers in 4.2 s, 0.018 m off | recovers in 4.3 s, 0.015 m off | recovers in 4.3 s, 0.021 m off | recovers in 4.3 s, 0.024 m off |
+| 4 | motor 2 loses 30% at 11.2 s | yes | drops 0.74 m, recovers in 6.8 s, 0.009 m off | no drop, 0.015 m off | drops 0.76 m, recovers in 6.8 s, 0.010 m off | no drop, 0.021 m off |
+| 5 | motor 2 loses 42% at 4.7 s | yes | **crash** at 6.24 s | recovers in 1.8 s, 0.011 m off | **crash** at 6.28 s | recovers in 1.9 s, 0.009 m off |
+| 6 | motor 1 loses 24% at 6.8 s | yes | recovers in 4.6 s, 0.055 m off | recovers in 2.9 s, 0.021 m off | recovers in 4.6 s, 0.057 m off | recovers in 2.6 s, 0.017 m off |
+| 7 | motor 3 loses 46% at 7.2 s | yes | **crash** at 8.28 s | recovers in 3.7 s, 0.018 m off | **crash** at 8.32 s | recovers in 3.6 s, 0.019 m off |
+| 8 | motor 2 loses 49% at 5.7 s | **no** | **crash** at 7.59 s | **crash** at 9.53 s | **crash** at 7.59 s | **crash** at 8.96 s |
+| 9 | motor 1 loses 21% at 6.9 s | yes | recovers in 4.1 s, 0.012 m off | no drop, 0.012 m off | recovers in 4.3 s, 0.012 m off | no drop, 0.013 m off |
+| 10 | motor 3 loses 18% at 8.3 s | yes | recovers in 4.2 s, 0.015 m off | recovers in 0.2 s, 0.009 m off | recovers in 4.2 s, 0.015 m off | recovers in 0.2 s, 0.008 m off |
+
+"Recovers in" is the time from the fault until the height is back near the target ("no
+drop": it never left it); "off" is the final distance to B. D0 crashes on 3 of the 9
+survivable faults (seeds 1, 5, 7) in both simulators; D1 crashes only on seed 8, which
+is beyond what a drone can physically survive. Seed 1 (48% loss) is the hardest
+survivable case: D1 stays in the air, but how close it ends to B differs between the
+simulators. In MuJoCo D1 ends 0.46 m from B (it never comes within 0.10 m of it); in
+Isaac D1 recovers and ends 0.05 m from B.
+
+The Isaac numbers are one launch of a GPU simulator that is not bit-reproducible
+(`manifest.json` records `"deterministic": false`). MuJoCo repeats exactly.
+
+`sample_run/` is regenerated with the command below, run with `--name sample_isaac` and
+again with `--sim mujoco --name sample_mujoco`; then copy the output folders
+`data/sample_isaac` and `data/sample_mujoco` into `sample_run/isaac` and
+`sample_run/mujoco`:
 ```bash
-cd drone
+./run.sh 03_fly_batch.py --name sample_isaac --seeds 1 2 3 4 5 6 7 8 9 10 --headless
+```
+The MuJoCo batch is the same command with `--sim mujoco`.
 
-# seed 0 (healthy) + seeds 1-5 (random faults)
-./run.sh 03_collect_data.py --name myrun --runs 5 --headless
+## Quick start
 
-# only the healthy flight, with the viewer
-./run.sh 03_collect_data.py --name test --runs 0
-
-# only seeds 3 and 7
-./run.sh 03_collect_data.py --name s37 --seeds 3 7 --headless
-
-# also record the front camera (slower)
-./run.sh 03_collect_data.py --name cam --runs 2 --camera --headless
-
-# watch one seed's flight; prints progress, saves nothing
-./run.sh 02_fly_a_to_b.py --seed 3
-
-# the same batch in MuJoCo (see "MuJoCo" below)
-./run.sh 03_collect_data.py --sim mujoco --name myrun_mj --runs 5 --headless
+**Requirements:** Isaac Lab (`develop` branch, verified at commit `49139e1`, Windows 11,
+NVIDIA GPU; WSL does not work for Isaac Sim), which already brings numpy, pandas,
+matplotlib, torch and rsl_rl. **No NVIDIA GPU?** Every flight script also runs in MuJoCo
+on the CPU:
+```bash
+python -m venv .venv-mujoco
+.venv-mujoco/Scripts/python -m pip install -r requirements-mujoco.txt   # Linux/macOS: .venv-mujoco/bin/python
 ```
 
-All flights of a batch run in one Isaac launch (the drone is reset between flights; a seed flown inside a batch gives
-the same result as flown alone). The first launch takes about a minute; then each flight takes ~10-20 s headless, or
-about a minute with `--camera`.
+**Setup:** open `run.sh` (Git Bash / Linux) or `run.ps1` (PowerShell) and set the Isaac
+Lab folder at the top (marked `EDIT THIS`), or set an `ISAACLAB_DIR` environment
+variable. Nothing else is machine-specific.
 
-Output of `03_collect_data.py --name run1`:
+## Demo
+
+**Fly** (from this folder; `.\run.ps1` in PowerShell or `./run.sh` in Bash):
+
+A batch without a window, for development and data collection:
+```bash
+# D0 and D1 on seed 0 (healthy) + seeds 1-5 (random faults), saved to data/batch/seed<k>/
+./run.sh 03_fly_batch.py --name batch --runs 5 --headless
+
+# the same in MuJoCo, no GPU needed (~30 s)
+./run.sh 03_fly_batch.py --sim mujoco --name batch_mj --runs 5 --headless
 ```
-data/run1/
-  manifest.json            receipt: simulator (Isaac Lab commit or MuJoCo version), GPU, versions, PID gains,
-                           settings, command, code hashes
-  summary.csv              one row per seed x drone: route length, fault, feasibility, all metrics
-                           (rewritten after every flight, so a batch cut short keeps its finished rows)
-  seed0/d0/                seed 0 = healthy reference flight
-    flight.csv             one row per physics step (100 Hz), columns listed below
-    flight.png             distance to B, altitude and motor thrust over time
-    flight.json            path, fault, feasibility, metrics
-    camera.npz             (with --camera) uint8 frames [N, H, W, 3] at 10 Hz
-    camera_preview.png     (with --camera) 8 frames at a glance
-  seed1/d0/ ...            seeds 1..N: random faults
+
+Example flight commands in the viewer, for a demonstration:
+```bash
+# D1 on seed 5 (motor 2 loses 42% at 4.7 s), saved to data/demo/seed5/d1/
+./run.sh 03_fly_batch.py --name demo --seeds 5 --drones d1
+
+# watch one flight in the viewer (default D0), nothing saved
+./run.sh 02_fly_one.py --seed 5
+
+# D0 vs D1 on seed 7 (motor 3 loses 46% at 7.2 s), saved to data/demo_7/seed7/
+./run.sh 03_fly_batch.py --name demo_7 --seeds 7 --drones d0 d1
 ```
-Only drones that can fly get a folder (today `d0`); `d1`-`d3` appear once a policy is plugged into `drones.py`.
-An existing `data/<name>/` is never overwritten: the script stops before Isaac starts unless you add `--overwrite`.
 
-| Step | Command (after `./run.sh`) | What it does | Status |
-|---|---|---|---|
-| 1 | `01_inspect_env.py --headless` | Prints thrusters, mass, inertia, allocation matrix, thruster params, state at spawn | works |
-| 2 | `02_fly_a_to_b.py --seed N` | One seed's flight, prints progress and the moment the fault hits. Saves nothing | works |
-| 3 | `03_collect_data.py --name run1 --runs N` | A batch, saved as above | works |
-| 4 | D1-D3 training (`rl/`) | Train the PPO drones, then register them in `drones.py` | not started |
+**D0 vs D1 in one command.** A plain batch flies D0 and D1 on every seed (MuJoCo, 10
+faulted seeds plus the healthy seed 0; drop `--sim mujoco` for Isaac):
+```bash
+./run.sh 03_fly_batch.py --name demo_10 --sim mujoco --runs 10 --headless
+```
+The flights are saved to `data/demo_10/seed<k>/d0/` and `d1/` (one folder per seed and
+drone); open the two `flight.png` of one seed to compare the drones, or `summary.csv`
+for every seed at once.
 
-Options (`--help` on any script lists them all, plus Isaac Lab's own launcher flags such as `--device`):
+Each flight that `03_fly_batch.py` runs saves `flight.csv`, `flight.png` and
+`flight.json`; the run folder also gets `summary.csv` and `manifest.json`. A run name
+that already exists is refused unless `--overwrite` is given.
+
+| Step | Command (after `./run.sh`) | What it does |
+|---|---|---|
+| 1 | `01_inspect_drone.py --headless` | Prints the drone: thrusters, mass, inertia, motor model |
+| 2 | `02_fly_one.py --seed N` | Flies one seed with D0 and prints its progress; saves nothing |
+| 3 | `03_fly_batch.py --name run1 --runs N` | Flies a batch (D0 and D1) and saves it to `data/run1/` |
+| 4 | `training/d1_residual_ppo/train_d1.py --name <name>` | Trains a D1 (see [How D1 was made](#how-d1-was-made)) |
+
+<details><summary>All flight options (<code>--help</code> on any script lists them too)</summary>
 
 | Flag | Meaning | Default |
 |---|---|---|
 | **03 only** | | |
 | `--name run1` | Run name; output goes to `data/<name>/` | required |
 | `--runs N` | Faulted seeds 1..N besides the healthy seed 0 | 5 |
-| `--seeds 3 7` | Fly exactly these seeds instead (overrides `--runs`; duplicates are dropped) | - |
+| `--seeds 3 7` | Fly exactly these seeds instead | - |
+| `--drones d0 d1` | Fly only these drones | d0 and d1 |
+| `--d1 policy.pt` | Fly another trained D1 instead of the shipped one | `training/d1_residual_ppo/policy.pt` |
 | `--overwrite` | Replace an existing `data/<name>/` | off |
 | **02 only** | | |
 | `--seed N` | The seed to fly | 0 |
 | **Both** | | |
-| `--fault random\|fixed\|none` | Fault for seeds >= 1: `random` = motor, loss and start time drawn from the seed; `fixed` = you choose them with the next three flags (same fault on every seed, paths still differ); `none` = every flight healthy | `random` |
-| `--fault_motor 0-3` | Which motor fails (`--fault fixed` only) | 0 |
-| `--fault_loss 0.4` | Fraction of thrust lost, 0.0-1.0 (0.4 = loses 40%) (`--fault fixed` only) | 0.25 |
-| `--fault_onset 5` | Fault start time in seconds (`--fault fixed` only) | 4.0 |
-| `--sim isaac\|mujoco` | Simulator: Isaac Sim, or MuJoCo on the CPU (see [MuJoCo](#mujoco-no-isaac-sim-needed)) | `isaac` |
-| `--controller pid\|lee` | Our PID, or Isaac Lab's Lee controller (kept as a regression check; Isaac only) | `pid` |
-| `--max_thrust 6` | Per-motor command cap in newtons (same limit as Isaac Lab's drone RL env) | 6 |
-| `--speed 0.5` | Speed of the moving target point along the path, m/s | 0.5 |
+| `--sim isaac\|mujoco` | Simulator | `isaac` |
+| `--fault random\|fixed\|none` | `random`: motor, loss and start time drawn from the seed; `fixed`: set by the next three flags; `none`: all flights healthy | `random` |
+| `--fault_motor 0-3` | Which motor fails (`fixed` only) | 0 |
+| `--fault_loss 0.4` | Fraction of thrust lost (`fixed` only) | 0.25 |
+| `--fault_onset 5` | Fault start time in seconds (`fixed` only) | 4.0 |
+| `--controller pid\|lee` | Our PID, or Isaac Lab's Lee controller (Isaac only) | `pid` |
+| `--max_thrust 6` | Per-motor command cap, newtons | 6 |
+| `--speed 0.5` | Speed of the target point along the path, m/s | 0.5 |
 | `--hold 3` | Seconds to hover at B after arriving | 3 |
-| `--max_steps N` | Stop after N physics steps (0.01 s each); `-1` = no limit | -1 |
-| `--camera` | Record the front RGB camera at 10 Hz (slows runs ~4x) | off |
-| `--camera_res 64\|128` | Camera image size (square) | 64 |
-| `--physics isaacsim_physx` | Isaac's physics backend (Isaac only) | `isaacsim_physx` |
-| `--headless` | No window (faster) | window opens |
-
-Every flag at once (seed 0 stays healthy; seeds 1-3 each fly their own path with motor 2 losing 40% at 5 s):
-```bash
-./run.sh 03_collect_data.py --name motor2_40pct --seeds 0 1 2 3 --overwrite \
-  --speed 0.7 --hold 4 --max_steps 6000 --controller pid \
-  --fault fixed --fault_motor 2 --fault_loss 0.40 --fault_onset 5.0 \
-  --max_thrust 6.0 --camera --camera_res 128 --physics isaacsim_physx --headless
-```
-Notes on `--fault fixed`: seed 0 is still healthy. If `--fault_onset` falls after the drone reaches B, the fault hits
-during the hover and the flight is extended so it still runs 10 s after the fault. Only `--max_steps` can cut a flight
-short, so leave it off for real runs. Bad values (motor 5, loss 1.5, a negative time) are refused before Isaac starts.
-
-**Paths** (`paths/curve.py`): A, B and 1-3 waypoints inside a 6 x 6 m area at heights 1.0-2.5 m, joined by a smooth
-curve (centripetal Catmull-Rom) 3-8 m long, with no turn tighter than 0.5 m. The target point moves along it at
-`--speed`, stops at B, and the drone hovers there. The curve never dips below 1 m, so a faulted drone has room to drop.
-
-**Faults** (`faults/thrust_loss.py`): one motor (0-3) loses 10-50% of its thrust, starting while the drone is still
-travelling: between 3 s (after the start-up sag settles) and 1 s before it reaches B, never during the hover. A faulted
-flight always lasts **at least 10 s after the fault starts**; healthy flights last travel + `--hold`. The fault damages
-the motor's output (after Isaac's motor model): a motor that lost 30% can never deliver more than 70% of its maximum,
-however hard it is asked. Each flight also records whether the damaged drone could **physically** hover at all with
-these motor limits (`feasibility` in the JSON; if not, a crash is not the controller's fault).
-
-<details><summary>Running without the launcher</summary>
-
-The launchers just do this: go to your IsaacLab folder and run
-`uv run --extra isaacsim python "<path-to>/drone/03_collect_data.py" --name myrun`.
+| `--max_steps N` | Stop after N physics steps of 0.01 s (`-1` = no limit) | -1 |
+| `--headless` | No viewer window (faster) | window opens |
 </details>
 
-## Without a simulator
-Run from `drone/`:
-```bash
-python analysis/plots.py ../sample_run/run1/seed1/d0/flight.csv --out data/replot.png  # redo a plot
-python analysis/metrics.py ../sample_run/run1/seed1/d0/flight.csv  # print the metrics
-python paths/test_curve.py  # curved-path tests
-python controllers/test_pid.py  # PID tests on a toy drone model
-python faults/test_faults.py  # fault sampler + feasibility tests
-python sensors/test_noise.py  # IMU noise tests
-python test_drones.py  # drone registry / observation tests
-python motors/test_thruster.py  # motor model (ported from Isaac) tests
+**The flights:**
+- **Paths** (`paths/curve.py`): A, B and 1-3 waypoints in a 6 x 6 m area at heights
+  1.0-2.5 m, joined by a smooth curve 3-8 m long. A target point moves along it at
+  `--speed` and stops at B, where the drone hovers.
+- **Faults** (`faults/thrust_loss.py`): one motor loses 10-50% of its thrust, starting
+  at a random time between 3 s after the flight starts (once the drone has settled) and
+  1 s before the target reaches B. Every faulted flight lasts at least 10 s after the
+  fault. The flight also records whether the damaged drone could still hover at all
+  (**survivable**); with the 6 N cap that holds up to about 49% loss. A crash on an
+  unsurvivable fault is physics, not the controller.
+
+## Reading the results
+
+Output of `03_fly_batch.py --name run1`:
 ```
-
-## MuJoCo (no Isaac Sim needed)
-The same scripts, flights and outputs, simulated by MuJoCo on the CPU. Useful without an NVIDIA GPU, and for many fast
-runs (a batch of 11 flights takes ~30 s headless).
-
-Setup, once, inside `drone/` (the venv stays there and is ignored by git):
-```bash
-python -m venv .venv-mujoco
-.venv-mujoco/Scripts/python -m pip install -r requirements-mujoco.txt  # Linux/macOS: .venv-mujoco/bin/python
-.venv-mujoco/Scripts/python test_sim_mujoco.py  # checks the MuJoCo drone (6 tests)
+data/run1/
+  manifest.json      how the batch was made: simulator, versions, GPU, PID gains, settings, command, code hashes
+  summary.csv        one row per seed x drone: route, fault, survivable or not, every metric
+  seed1/d0/          one folder per seed and drone
+    flight.png       the flight over time (see below)
+    flight.csv       one row per 0.01 s step: true state, setpoint, motor thrust asked and delivered, fault, noisy IMU
+    flight.json      path, fault, survivability check, metrics
+  seed1/d1/ ...
 ```
-Run: add `--sim mujoco` to any command; the launchers then use `.venv-mujoco` instead of Isaac Lab.
-```bash
-./run.sh 03_collect_data.py --sim mujoco --name mj1 --runs 10 --headless
-./run.sh 02_fly_a_to_b.py --sim mujoco --seed 4  # MuJoCo viewer, real time; green = ideal path, red = flown path
-./run.sh 01_inspect_env.py --sim mujoco --headless
-```
-The drone is a MuJoCo model of the same ARL Robot 1, built in `sim_mujoco.py` from Isaac Lab's numbers: 1.24 kg, the
-same inertia, rotors placed so the forces and torques equal Isaac's allocation matrix (tested), Isaac's motor model
-ported to `motors/thruster.py` (0.1-10 N, spin-up lag), IMU from MuJoCo's accelerometer and gyro, the same front camera
-position, and legs that leave the body 0.25 m above the ground like in Isaac. The PID, paths, faults (on the motor
-output), cap, noise, drone slots, metrics and plots are the very same files. `manifest.json` records `"sim": "mujoco"`.
+Start with `summary.csv`, then look at the `flight.png` of any seed that interests you.
 
-How close it is: on the 11 seeds of the [sample baseline run](#sample-baseline-run), MuJoCo crashes on exactly the
-same 4 seeds, final distances to B agree to the millimetre, and the height lost after the fault mostly within
-0.01-0.02 m. Differences: the healthy start-up sag is smaller in MuJoCo (max deviation 0.26 vs 0.45 m on seed 0), the
-drone looks like a simple box, and each motor's spin-up time is drawn from the seed (Isaac draws it unseeded), so
-MuJoCo runs repeat bit-exactly. `--controller lee` is Isaac only.
+**Metrics** (`analysis/metrics.py`):
 
-## Sample baseline run
-The repository's `sample_run/` folder (next to `drone/`) holds two D0 batches, 11 flights each, made with this code
-and all default settings:
+| Column | Meaning |
+|---|---|
+| `crashed`, `crash_t` | Height below 0.30 m after the first 0.5 s, or tilt above 60° |
+| `fault_feasible` | The fault was survivable: the damaged drone could still hover level |
+| `final_dist_to_B` | Where the drone ended up (blank for a crash) |
+| `time_to_arrive` | First time within 0.10 m of B |
+| `recovery_time` | From the fault until the height is back within 0.05 m of the target for 0.5 s |
+| `max_alt_loss_after_fault` | Deepest drop below the target height after the fault |
+| `max_deviation`, `mean_deviation`, `max_sideways_drift`, `path_length` | How closely the drone followed the path |
+| `max_tilt_deg` | Largest tilt of the flight |
+| `smoothness` | Mean step-to-step change of the motor commands (lower = smoother) |
+| `duration_s` | Length of the flight |
 
-| Folder | Simulator | Command (from `drone/`) |
+**The figure** (`flight.png`):
+- **Distance to B**: did the drone get there, and when? The light band is "arrived"
+  (within 0.10 m).
+- **Altitude** against the target altitude (gray dashed). The shaded band at the bottom
+  is the crash zone.
+- **Motor thrust**: the faulty motor in orange, *asked by the controller* (dashed)
+  against *actually delivered* (solid); the other motors in gray. The gap between the
+  two orange lines is the fault.
+- Red dashed vertical line: the fault starts. Red solid vertical line: crash; every line
+  stops there.
+
+**Example: the same fault, D0 against D1** (seed 5, Isaac: motor 2 loses 42% at 4.7 s).
+Both controllers immediately ask the damaged motor for far more thrust (orange dashed),
+but it can deliver only about 3 N (orange solid). D0 keeps sinking and hits the crash
+zone at 6.2 s. With its learned correction on all four motors, D1 loses only 0.12 m of
+height, reaches B at 7.2 s and settles 0.01 m from it.
+
+| D0 (PID): crash | D1 (PID + residual PPO): recovery |
+|---|---|
+| ![Seed 5, D0](sample_run/isaac/seed5/d0/flight.png) | ![Seed 5, D1](sample_run/isaac/seed5/d1/flight.png) |
+
+**Example: a milder fault** (seed 4, Isaac: motor 2 loses 30% at 11.2 s, just before B).
+Both survive, but D0 sinks 0.74 m and needs 6.8 s to climb back, while D1 barely leaves
+the target height.
+
+| D0 (PID) | D1 (PID + residual PPO) |
+|---|---|
+| ![Seed 4, D0](sample_run/isaac/seed4/d0/flight.png) | ![Seed 4, D1](sample_run/isaac/seed4/d1/flight.png) |
+
+## How D1 was made
+
+D1 adds a small learned correction to the PID's four motor commands. It was trained with
+PPO (rsl_rl) in `training/shared/batched_sim.py`, which flies 4096 drones at once in
+plain PyTorch with the same PID, paths, faults, motor model and noise (about 5 minutes
+per training on one laptop GPU). Training flights use seeds from 1,000,000 up, so they
+never overlap the flights above.
+
+The reward (`training/d1_residual_ppo/rewards.py`) gives points per 0.01 s step for
+staying in the air and takes points for distance from the target, tilt, spin, correction
+size, being late to B, and crashing. Its 7 weights were chosen by a fixed procedure
+rather than by hand:
+
+| Step | What happens | Tool |
 |---|---|---|
-| `run1/` | Isaac Sim | `./run.sh 03_collect_data.py --name run1 --runs 10 --headless` |
-| `run1_mujoco/` | MuJoCo | `./run.sh 03_collect_data.py --sim mujoco --name run1_mujoco --runs 10 --headless` |
+| 1. Seed sets | Validation: seeds 1-50 plus 50 severe seeds (40-49% loss, `severe_seeds(51)`). Held-out: a separate set used only during selection. Training: random seeds from 1,000,000 up to 2,147,483,646 (`TRAIN_SEED_BASE`, always above the evaluation seeds). | `hard_seeds.py` |
+| 2. Search | 32 candidate weight sets, chosen by Optuna's multi-objective TPE on a log scale. Each is trained twice (two PPO random seeds, "reps") and flown on the 100 validation flights. Two objectives: crash rate, and a score S averaging time to reach B, recovery time, largest tilt and motor jitter relative to the starting reward (S = 1) | `tune_d1.py` |
+| 3. Confirmation | The 4 candidates on the Pareto front are trained 3 more times (5 reps each) | `tune_d1.py --confirm` |
+| 4. Selection | Two gates: crash rate ≤ 2%, and never reaching B ≤ 2%. Then take the lowest S. Doubling any one part of S did not change the pick | `select_d1.py`, `selection_weights.py` |
+| 5. Test | The chosen weights' 5 reps and D0 fly the held-out seeds once | `select_d1.py --test` |
 
-The scripts write to `drone/data/<name>/`; these two batches were moved to `sample_run/` so that `drone/` ships
-without data.
+| Candidate | Validation crash rate | Validation never reaches B | S |
+|---|---|---|---|
+| Starting reward | 4.0% | 0.5% | 1.00 |
+| **Selected (trial 22)** | **1.8%** | **0.8%** | **0.94** |
 
-### How to read it
-1. **`summary.csv`** first: one row per seed with its route length, its fault (`fault_motor` -1 = none),
-   `fault_feasible` and every [metric](#metrics-analysismetricspy-tolerances-are-constants-at-the-top). The table
-   below is this file in short.
-2. **`seed<k>/d0/flight.png`**: what happened in that flight, over time (explained under the figures below).
-3. **`seed<k>/d0/flight.json`**: the path's waypoints, the fault, the feasibility check (the thrust each motor needs
-   to hover vs. the most the damaged motor can still give) and the metrics.
-4. **`seed<k>/d0/flight.csv`**: the full log, one row per physics step, for your own analysis.
-5. **`manifest.json`**: how the batch was made (simulator, versions, GPU, PID gains, settings, the command and the code
-   hashes; see [below](#can-this-sample-still-be-reproduced)).
+The pick is the same with and without the gate on reaching B.
 
-Seed 0 is the healthy reference; every other seed loses part of one motor's thrust. **Survivable** means the damaged
-drone could still hover level with its motor limits (`fault_feasible`), so a crash on a survivable fault is the
-controller's failure, not physics.
+The shipped `policy.pt` is the selected weights' best rep; `policy_config.json` records
+its reward and settings.
 
-| Seed | Route | Fault | Survivable | Isaac (`run1`) | MuJoCo (`run1_mujoco`) |
-|---|---|---|---|---|---|
-| 0 | 6.3 m | none | - | reaches B, 0.033 m off | reaches B, 0.030 m off |
-| 1 | 6.2 m | motor 1 loses 48% at 4.2 s | yes | **crashes** at 5.99 s | **crashes** at 5.95 s |
-| 2 | 4.9 m | motor 3 loses 22% at 7.7 s | yes | recovers in 4.2 s, 0.017 m off | recovers in 4.2 s, 0.018 m off |
-| 3 | 7.6 m | motor 3 loses 19% at 12.0 s | yes | recovers in 4.2 s, 0.018 m off | recovers in 4.2 s, 0.018 m off |
-| 4 | 6.2 m | motor 2 loses 30% at 11.2 s | yes | recovers in 6.8 s (drops 0.74 m), 0.009 m off | recovers in 6.8 s (drops 0.75 m), 0.009 m off |
-| 5 | 3.7 m | motor 2 loses 42% at 4.7 s | yes | **crashes** at 6.22 s | **crashes** at 6.27 s |
-| 6 | 7.2 m | motor 1 loses 24% at 6.8 s | yes | recovers in 4.6 s, 0.058 m off | recovers in 4.6 s, 0.057 m off |
-| 7 | 4.7 m | motor 3 loses 46% at 7.2 s | yes | **crashes** at 8.29 s | **crashes** at 8.32 s |
-| 8 | 6.3 m | motor 2 loses 49% at 5.7 s | **no** | **crashes** at 7.63 s | **crashes** at 7.59 s |
-| 9 | 5.3 m | motor 1 loses 21% at 6.9 s | yes | recovers in 4.2 s, 0.011 m off | recovers in 4.2 s, 0.011 m off |
-| 10 | 5.2 m | motor 3 loses 18% at 8.3 s | yes | recovers in 4.2 s, 0.014 m off | recovers in 4.2 s, 0.014 m off |
-
-"Recovers in" is the time from the fault until the height is back near the target; "off" is the final distance to B.
-The PID recovers from every loss up to 30% and crashes at every loss from 42% up (seeds 1, 5, 7, 8). Three of those
-four faults were survivable: that gap is what D1-D3 try to close. Both simulators agree on every seed.
-
-## How to read an output figure
-
-- **Title:** controller, fault, and the outcome in one line.
-- **Distance to B:** did the drone get there, and when? The light band is "arrived" (within 0.10 m).
-- **Altitude** vs the target altitude (gray dashed; it changes along a curved path). The shaded band is the crash zone.
-- **Motor thrust:** the faulty motor in orange, *asked by the controller* (dashed) vs *actually delivered* (solid); the
-  other motors in gray. The gap between the orange lines is the fault; the climbing dashed line is the controller
-  fighting it.
-- Red dashed vertical line = the fault starts. Red solid vertical line = crash; every line stops there.
-
-### Examples
-
-**A healthy flight** (seed 0, `run1/seed0/d0/flight.png`): the dip in the first second is the start-up sag; the
-drone then follows the target altitude along the curve and settles 0.03 m from B. All four motors stay near the
-hover thrust (~3 N).
-
-![Seed 0: healthy flight](sample_run/run1/seed0/d0/flight.png)
-
-**A recovery** (seed 4, `run1/seed4/d0/flight.png`): motor 2 loses 30% at 11.2 s, just before B. The controller
-asks it for about 4.4 N (orange dashed) and the damaged motor delivers about 3 N (orange solid), just enough to hover,
-so the gap between the orange lines stays open. The drone sinks 0.74 m below the target, climbs back within 6.8 s and
-settles 0.009 m from B.
-
-![Seed 4: recovery after motor 2 loses 30%](sample_run/run1/seed4/d0/flight.png)
-
-**A crash** (seed 1, `run1/seed1/d0/flight.png`): motor 1 loses 48% at 4.2 s. The controller asks it for more and
-more (orange dashed, the command before the 6 N cap), but the damaged motor can deliver only ~3.1 N (orange solid).
-The drone sinks into the crash zone and the lines stop at 5.99 s. Hovering needs 3.04 N per motor, so this fault was
-just survivable, yet the PID fails it.
-
-![Seed 1: crash after motor 1 loses 48%](sample_run/run1/seed1/d0/flight.png)
-
-### Can this sample still be reproduced?
-Only with the exact code that made it. `manifest.json` stores a short SHA-256 hash of every `.py` file in `drone/`.
-Any edit breaks the match, even a comment or a line-ending change, and changing a constant (PID gains, motor cap,
-fault ranges, path limits, IMU noise) changes the flights themselves. To check whether your `drone/` is still that
-code, run this from `drone/` (it prints `same code` or the files that differ):
 ```bash
-python -c "import hashlib,json,pathlib; m=json.load(open('../sample_run/run1/manifest.json'))['code_sha256']; print([f for f,h in m.items() if not pathlib.Path(f).exists() or hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()[:12]!=h] or 'same code')"
+# train a D1 with the weights in rewards.py (outputs data/d1/<name>/policy.pt)
+./run.sh training/d1_residual_ppo/train_d1.py --name my_run --iterations 1000
+# fly it instead of the shipped one
+./run.sh 03_fly_batch.py --name my_eval --runs 10 --headless --d1 data/d1/my_run/policy.pt
+# the selection procedure (MuJoCo venv for the search; training runs through run.sh)
+.venv-mujoco/Scripts/python training/d1_residual_ppo/tune_d1.py --stop_at 07:00
+.venv-mujoco/Scripts/python training/d1_residual_ppo/tune_d1.py --confirm
+.venv-mujoco/Scripts/python training/d1_residual_ppo/select_d1.py --test   # extra flights on the held-out seeds used during selection
 ```
-Even with matching code, Isaac numbers can differ in the last digits (GPU physics is not bit-exact); MuJoCo repeats
-exactly.
 
-## About the PID baseline: FAQ
+<details><summary>train_d1.py options</summary>
 
-1. **Why our own PID and not Isaac Lab's built-in Lee controller?**
-Lee has **no integral term**, so under a constant fault it settles offset from B or too low, which would make a weak
-baseline and overstate any PPO gain. It also reads Isaac's robot data directly, while our PID is plain PyTorch math
-that runs in MuJoCo and in batched RL training too.
+| Flag | Meaning | Default |
+|---|---|---|
+| `--name` | Output goes to `data/d1/<name>/` | required |
+| `--iterations` | PPO iterations | 500 |
+| `--num_envs` | Drones flying at once | 4096 |
+| `--seed` | PPO random seed | 0 |
+| `--reward NAME=VALUE` | Override one weight of `rewards.py` for this run (repeatable) | - |
+| `--healthy_frac` | Share of training flights with no fault | 0.2 |
+| `--entropy_coef`, `--init_std` | PPO exploration settings | 0.001, 0.5 |
+| `--device` | Where to train | `cuda` if available |
+| `--overwrite` | Replace an existing run | off |
+</details>
 
-2. **What does the PID control, and how?**
-It is a cascade: position error -> desired tilt + thrust -> body torques -> 4 motor thrusts. It has integral terms on
-height and on attitude (tilt and heading), and it stops integrating while a motor is at its limit (anti-windup). The
-gains are constants at the top of `controllers/pid.py` (`PIDGains`).
+## Checks against the other simulator
 
-3. **Why an integral term on attitude?**
-Without it, a weak motor leaves the drone settled level but 0.2-0.4 m away from B: the controller needs a leftover
-error to keep pushing the weak motor harder. Real flight controllers (e.g. PX4) use attitude integrators for the same
-reason.
+D1 (model 022, rep 1) was flown with its selected policy on seeds 0-10 in Isaac and in
+MuJoCo (`data/d1/sim_check/`):
 
-4. **How much thrust loss can it survive?**
-With the 6 N cap, a level hover is physically possible up to about 49% loss on one motor (each flight checks this as
-`fault_feasible`). The PID itself recovers from every loss up to 30% and crashes from 42% up; more seeds would pin
-down its threshold in between.
+| | D1 |
+|---|---|
+| Crash outcomes | identical; only seed 8 (not survivable) crashes |
+| Final distance of the flights that did not crash | within 9 mm, except seed 1 |
+| Seed 1 (48% loss, borderline) ends from B | 0.36 m (Isaac), 0.46 m (MuJoCo) |
+| Crash time on seed 8 | differs by 0.55 s |
+
+`sim_check` is a separate Isaac draw (Isaac is not bit-reproducible and seed 1 is the
+borderline seed), so the seed-1 distances here differ from those of the sample run.
+
+Learned policies agree less closely across the simulators than the PID does: they react
+to every small difference between the two. Each `policy.pt` loads and gives the same
+output in Isaac Lab's Python (torch 2.11) and in the MuJoCo venv (torch 2.15).
 
 ## Files
-- `run.sh` / `run.ps1`: launchers; Isaac Lab path at the top, `.venv-mujoco` with `--sim mujoco`.
-- `common.py`: flight options, CSV columns, faults per seed, the run receipt, and the choice of simulator (`--sim`).
-- `sim_isaac.py`: the only file that talks to Isaac Sim (world, drone, IMU, camera, fault hook, flight loop).
-- `sim_mujoco.py`: the same for MuJoCo, including the ARL Robot 1 model; `test_sim_mujoco.py` checks it.
-- `motors/thruster.py`: Isaac Lab's motor model (spin-up/down lag, 0.1-10 N), for simulators that lack one.
-- `controllers/pid.py`: the cascaded PID, pure PyTorch, batched, with anti-windup.
-- `faults/thrust_loss.py`: `FaultSpec`, seeded `sample_fault`, `run_duration`, `apply`, `hover_feasibility`.
-- `paths/curve.py`: `sample_path(seed)` and the `Path` curve (constant-speed setpoint along it).
-- `sensors/noise.py`: seeded IMU noise + bias (`ImuNoise`).
-- `drones.py`: the drone registry (d0-d3), the policy slot and `make_observation` (what a policy sees; **never the
-  fault**).
-- `analysis/`: `metrics.py`, `plots.py`, `route.py` (progress along / deviation from the route).
-- `data/`: run outputs (not tracked by git). `rl/`: reserved for the D1-D3 training code.
-- CSV columns: `step, t, pos_xyz, quat_xyzw, lin_vel_xyz, ang_vel_xyz, setpoint_xyz` (the route),
-  `thrust_cmd_0..3` (asked, before the cap), `thrust_applied_0..3` (delivered), `fault_active, fault_motor, fault_loss`,
-  `imu_lin_acc_xyz, imu_ang_vel_xyz` (clean; proper acceleration, so +9.81 m/s^2 on z at hover),
-  `imu_lin_acc_noisy_xyz, imu_ang_vel_noisy_xyz`, `camera_frame` (index into `camera.npz`, or -1).
 
-## Metrics (`analysis/metrics.py`, tolerances are constants at the top)
-- `final_dist_to_B`: where the drone ended up; **blank (NaN) for a crashed flight**, since a crash is a fail
-- `path_length`, `max_deviation` / `mean_deviation` (from the route), `max_sideways_drift` (horizontal only)
-- `time_to_arrive`: first time within 0.10 m of B (NaN if never)
-- `smoothness`: mean step-to-step change of the commanded thrusts (lower = smoother)
-- `fault_onset_t`, `max_alt_loss_after_fault` (deepest drop below the target altitude after the fault)
-- `recovery_time`: from onset until the height is back within 0.05 m of the target for 0.5 s (NaN if never)
-- `crashed` / `crash_t`: below 0.30 m after the first 0.5 s, or tilted more than 60 deg. Touching the ground counts.
+| Path | What it is |
+|---|---|
+| `run.sh`, `run.ps1` | Launchers (Isaac Lab's Python, or `.venv-mujoco` with `--sim mujoco`) |
+| `requirements-mujoco.txt` | Packages for the MuJoCo venv |
+| `01_inspect_drone.py`, `02_fly_one.py`, `03_fly_batch.py` | The three flight scripts |
+| `sample_run/` | The sample batches in the Results section: `isaac/` and `mujoco/`, seeds 1-10, D0 and D1, each with `manifest.json`, `summary.csv` and one folder per seed and drone |
+| `core/` | Flight options and CSV columns (`flight_setup.py`); the drone registry and what a policy sees (`drone_registry.py`) |
+| `simulators/` | The Isaac Sim and MuJoCo backends; the MuJoCo model of the drone |
+| `controllers/pid.py` | The cascaded PID: position -> tilt and thrust -> torques -> 4 motor thrusts |
+| `faults/thrust_loss.py` | Fault sampling, application and the survivability check |
+| `paths/curve.py` | Random curved paths and the moving target point |
+| `motors/thruster.py` | Isaac Lab's motor model (spin-up lag, 0.1-10 N), for MuJoCo |
+| `sensors/noise.py` | IMU noise and bias |
+| `analysis/` | Metrics, plots, route geometry; run them on any `flight.csv` |
+| `training/shared/` | The batched training simulator (`batched_sim.py`), its check against real flights, policy loading (`load_policy.py`) |
+| `training/d1_residual_ppo/` | D1: shipped policy, reward, training, selection |
 
-## Things worth knowing
-- **Thrust chain:** controller -> 4 thrusts -> (D1/D2: + bounded PPO correction; D3: PPO thrusts instead) -> cap at
-  `--max_thrust` -> motor model -> fault damages the faulty motor's output -> physics.
-- **Ground height:** the logged height sits 0.25 m above the ground when the drone rests on it, so a height that
-  flattens at 0.25 m means the drone is on the ground; the crash rule uses 0.30 m.
-- Isaac prints many "Failed to find rigid body ... /Looks/..." warnings at shutdown and a few "[Error]" lines at
-  startup; both are harmless.
+`data/` is not tracked in git (it is ignored by .gitignore); the layout below shows what a
+full copy of the project holds:
+```
+data/
+  d0/
+    selection_test/          held-out flights (selection only)
+    sim_check/               Isaac vs MuJoCo flights
+  d1/
+    selection_train/         trainings, modelNNN_repK/
+    selection_val/           validation flights
+    selection_test/          held-out flights (selection only)
+    selection/               search: seed lists, study, logs, selection.md
+    sim_check/
+```
 
-## Contributions and AI use
+**Tests** (`python <file>`):
 
-See [AI_USE.md](AI_USE.md) for details of the AI tools, prompts and testing used in this project.
+| Needs | Files |
+|---|---|
+| No simulator | `paths/test_curve.py`, `controllers/test_pid.py`, `faults/test_faults.py`, `sensors/test_noise.py`, `core/test_drone_registry.py`, `motors/test_thruster.py`, `training/shared/test_batched_sim.py`, `training/shared/test_load_policy.py`, `training/d1_residual_ppo/test_selection.py` |
+| MuJoCo venv | `simulators/test_mujoco_backend.py` |
+
+## Notes
+
+- **Why our own PID instead of Isaac Lab's Lee controller?** Lee has no integral term,
+  so under a constant fault it settles offset or low, which would make a weak baseline.
+  It also reads Isaac's data directly, while our PID is plain PyTorch and runs in MuJoCo
+  and in the batched training simulator. Gains are at the top of `controllers/pid.py`.
+- **Thrust chain:** controller -> 4 thrusts -> (D1: + bounded PPO correction) -> 6 N cap
+  -> motor model -> the fault damages the faulty motor's output -> physics.
+- **Start-up sag:** the motors spin up at the start, so the drone dips ~0.4 m in the
+  first second. Faults start after 3 s for this reason.
+- **Ground:** the logged height is the body's reference point, 0.25 m above the ground
+  when landed; the crash rule uses 0.30 m.
+- **MuJoCo vs Isaac:** the MuJoCo drone is built from Isaac Lab's numbers (mass,
+  inertia, rotor layout, motor model). On the sample run both simulators give the same
+  crash outcome for every drone and seed. MuJoCo repeats bit-exactly; Isaac can differ
+  between launches (GPU physics).
+- **Training simulator check:** `training/shared/check_batched_sim.py sample_run/mujoco`
+  flies D0 in the batched simulator and compares it with a real batch (PASS or FAIL per
+  seed).
+- **Reproducibility:** `manifest.json` stores a hash of every `.py` file. This prints
+  `same code` or the files that differ:
+  ```bash
+  python -c "import hashlib,json,pathlib; m=json.load(open('sample_run/isaac/manifest.json'))['code_sha256']; print([f for f,h in m.items() if not pathlib.Path(f).exists() or hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()[:12]!=h] or 'same code')"
+  ```
+- Isaac prints harmless "Failed to find rigid body" warnings at shutdown and a few
+  "[Error]" lines at startup.

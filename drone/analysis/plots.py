@@ -8,8 +8,7 @@
 Same style everywhere: blue = drone, gray dashed = target, red dashed vertical line =
 fault onset, red solid vertical line = crash. After a crash every line stops (the
 readings of a crashed drone mean nothing); the CSV keeps all rows. The title line
-summarises the run. Old CSVs without fault columns are fine: there is just no fault
-line.
+summarises the run. A CSV without fault columns is plotted without a fault line.
 
 Run (from drone/):
     python analysis/plots.py data/<name>.csv [--out path.png]

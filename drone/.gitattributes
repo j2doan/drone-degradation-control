@@ -1,0 +1,3 @@
+# Keep every file byte for byte (no line-ending conversion), so that the code hashes
+# in sample_run/ match after a checkout on any system.
+* -text

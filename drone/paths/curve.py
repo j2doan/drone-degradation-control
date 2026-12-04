@@ -127,6 +127,18 @@ class Path:
         vel = speed * self.tangent_at(dist) if dist < self.length else np.zeros(3)
         return self.point_at(dist), vel
 
+    def setpoints(self, times, speed: float):
+        """setpoint() for many times at once: (pos (n, 3), vel (n, 3))."""
+        dist = speed * np.asarray(times, dtype=float)
+        g = self._param(dist)
+        eps = 1e-5
+        d = self._eval(np.minimum(g + eps, self._nseg)) - self._eval(
+            np.maximum(g - eps, 0.0)
+        )
+        vel = speed * d / np.linalg.norm(d, axis=1, keepdims=True)
+        vel[dist >= self.length] = 0.0
+        return self._eval(g), vel
+
     def travel_time(self, speed: float) -> float:
         """Seconds the target needs to go from A to B at `speed`."""
         return self.length / speed

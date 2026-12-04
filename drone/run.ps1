@@ -1,7 +1,7 @@
 # Launcher for Windows PowerShell. Usage, from anywhere:
 #     .\run.ps1 <script> [script options]
-#     .\run.ps1 03_collect_data.py --name run1 --hold 10
-#     .\run.ps1 01_inspect_env.py --headless
+#     .\run.ps1 03_fly_batch.py --name run1 --hold 10
+#     .\run.ps1 01_inspect_drone.py --headless
 #
 # It moves to your IsaacLab folder and runs the script with Isaac Lab's own Python (via `uv`).
 # With --sim mujoco it runs with drone\.venv-mujoco instead (no Isaac needed; setup in README.md).
@@ -14,7 +14,7 @@ $IsaacLabDir = if ($env:ISAACLAB_DIR) { $env:ISAACLAB_DIR } else { "D:\isaac\Isa
 # =========================================================
 
 if ($args.Count -lt 1) {
-    Write-Host "Usage: .\run.ps1 <script> [options] (e.g. .\run.ps1 03_collect_data.py --name run1)"
+    Write-Host "Usage: .\run.ps1 <script> [options] (e.g. .\run.ps1 03_fly_batch.py --name run1)"
     exit 1
 }
 $script = Join-Path $PSScriptRoot $args[0]
