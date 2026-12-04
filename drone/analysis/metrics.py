@@ -1,11 +1,10 @@
 """Scalar metrics for one flight CSV.
 
-The CSV has one row per physics step, columns as in common.STATE_COLUMNS.
+The CSV has one row per physics step, columns as in core.flight_setup.STATE_COLUMNS.
 
 Works for any route, straight or curved: the route is read from the CSV itself (the
 setpoint columns trace the target point's path, see analysis/route.py), and B defaults
-to the last setpoint. Works on old CSVs (no fault columns): the fault metrics are then
-NaN.
+to the last setpoint. A CSV without fault columns gives NaN fault metrics.
 
 Run (from drone/):
     python analysis/metrics.py data/<name>.csv [--start X Y Z] [--goal X Y Z]
@@ -55,7 +54,7 @@ def tilt_deg(df):
 
 
 def fault_onset_index(df):
-    """Row of the first step with fault_active == 1, or None (no fault / old CSV)."""
+    """Row of the first step with fault_active == 1, or None (no fault, or no fault columns)."""
     if "fault_active" not in df:
         return None
     hits = np.flatnonzero(df["fault_active"].to_numpy() > 0.5)
@@ -122,7 +121,7 @@ def compute_metrics(df, start=None, goal=None) -> dict:
         motor, loss = -1, 0.0
     else:
         onset_t = float(t[onset])
-        # target altitude: the setpoint's height, or the height at onset (old CSVs)
+        # target altitude: the setpoint's height, or the height at onset (no setpoint)
         z_target = (
             df["setpoint_z"].to_numpy(dtype=float)
             if "setpoint_z" in df
@@ -143,6 +142,8 @@ def compute_metrics(df, start=None, goal=None) -> dict:
         "mean_deviation": float(dev.mean()),
         "max_sideways_drift": float(sideways_offset_polyline(pos, route).max()),
         "time_to_arrive": _first_t(t, dist_b <= ARRIVE_TOL),
+        "max_tilt_deg": float(tilt_deg(df).max()),
+        "duration_s": float(t[-1]),
         "smoothness": smoothness,
         "fault_motor": motor,
         "fault_loss": loss,

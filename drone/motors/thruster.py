@@ -45,22 +45,35 @@ class ThrusterModel:
         self.dt, self.num_envs, self.device = float(dt), num_envs, device
         self.reset(0)
 
-    def reset(self, seed: int) -> None:
+    def reset(self, seed: int, env_ids=None) -> None:
         """Draw this flight's motor parameters from the seed.
 
-        Every propeller is set back to its initial spin.
+        Every propeller is set back to its initial spin. With env_ids (indices), only
+        those drones are redrawn; a single drone reset with seed s gets the same motors
+        as a one-drone model reset with s.
         """
         rng = np.random.default_rng([seed, 13])
-        shape = (self.num_envs, NUM_MOTORS)
+        n = self.num_envs if env_ids is None else len(env_ids)
 
         def draw(lo_hi):
-            values = rng.uniform(*lo_hi, size=shape)
+            values = rng.uniform(*lo_hi, size=(n, NUM_MOTORS))
             return torch.tensor(values, dtype=torch.float32, device=self.device)
 
-        self.tau_inc = draw(TAU_INC_RANGE)
-        self.tau_dec = draw(TAU_DEC_RANGE)
-        self.thrust_const = draw(THRUST_CONST_RANGE).clamp(min=1e-6)
-        self.thrust = self.thrust_const * INIT_RPS**2  # current thrust state [N]
+        tau_inc = draw(TAU_INC_RANGE)
+        tau_dec = draw(TAU_DEC_RANGE)
+        thrust_const = draw(THRUST_CONST_RANGE).clamp(min=1e-6)
+        if env_ids is None:
+            self.tau_inc, self.tau_dec, self.thrust_const = (
+                tau_inc,
+                tau_dec,
+                thrust_const,
+            )
+            self.thrust = thrust_const * INIT_RPS**2  # current thrust state [N]
+            return
+        self.tau_inc[env_ids] = tau_inc
+        self.tau_dec[env_ids] = tau_dec
+        self.thrust_const[env_ids] = thrust_const
+        self.thrust[env_ids] = thrust_const * INIT_RPS**2
 
     def _rate(self, error, mixing):
         return torch.clamp(mixing * error, -MAX_RATE, MAX_RATE)

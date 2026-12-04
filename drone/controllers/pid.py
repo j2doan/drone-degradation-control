@@ -49,8 +49,8 @@ class PIDGains:
     # rad/s), not pre-multiplied by inertia.
     kp_att: tuple = (1.725, 1.725, 0.325)  # [N*m/rad]
     # The integral lets the controller hold a constant extra torque without a leftover
-    # error. A weak motor needs exactly that; without it the drone settled ~0.26 m away
-    # from B, level but offset, and turned ~9 deg.
+    # error. A weak motor needs exactly that; without it the drone settles ~0.26 m away
+    # from B, level but offset, and yawed ~9 deg.
     ki_att: tuple = (1.0, 1.0, 0.2)  # [N*m/(rad*s)]
     kd_att: tuple = (0.45, 0.45, 0.0825)  # on body rate [N*m/(rad/s)]
     # anti-windup clamp of the integrated attitude error per axis [rad*s]

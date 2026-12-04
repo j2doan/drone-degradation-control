@@ -87,6 +87,21 @@ def test_seeded_parameters():
     assert torch.allclose(a.thrust, a.thrust_const * INIT_RPS**2)
 
 
+def test_subset_reset():
+    # one drone of a batch redrawn with seed 9 gets the motors of a lone drone with
+    # seed 9; the other drones keep theirs
+    batch, lone = ThrusterModel(DT, num_envs=3), ThrusterModel(DT)
+    batch.reset(4)
+    lone.reset(9)
+    before = batch.thrust_const.clone()
+    batch.step(torch.full((3, 4), 3.0))
+    batch.reset(9, env_ids=[1])
+    for name in ("thrust_const", "tau_inc", "tau_dec", "thrust"):
+        assert torch.equal(getattr(batch, name)[1], getattr(lone, name)[0]), name
+    assert torch.equal(batch.thrust_const[[0, 2]], before[[0, 2]])
+    assert not torch.allclose(batch.thrust[0], batch.thrust_const[0] * INIT_RPS**2)
+
+
 def test_lag():
     m = ThrusterModel(DT)
     m.reset(0)

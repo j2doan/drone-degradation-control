@@ -1,0 +1,85 @@
+{
+  "rewards": {
+    "STILL_IN_AIR": 1.0616224413600355,
+    "DISTANCE_OFF_TARGET": -2.0527986498795388,
+    "TILTING": -0.5851741376489858,
+    "SPINNING": -0.016190842049471913,
+    "CORRECTION_SIZE": -0.07253042411756089,
+    "LATE_TO_B": -0.2621138606535757,
+    "CRASHING": -155.4032086526747
+  },
+  "train_cfg": {
+    "num_steps_per_env": 24,
+    "save_interval": 50,
+    "obs_groups": {
+      "actor": [
+        "policy"
+      ],
+      "critic": [
+        "policy"
+      ]
+    },
+    "actor": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        256,
+        128,
+        64
+      ],
+      "activation": "elu",
+      "obs_normalization": true,
+      "distribution_cfg": {
+        "class_name": "GaussianDistribution",
+        "init_std": 0.5
+      }
+    },
+    "critic": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        256,
+        128,
+        64
+      ],
+      "activation": "elu",
+      "obs_normalization": true
+    },
+    "algorithm": {
+      "class_name": "PPO",
+      "value_loss_coef": 1.0,
+      "use_clipped_value_loss": true,
+      "clip_param": 0.2,
+      "entropy_coef": 0.001,
+      "num_learning_epochs": 4,
+      "num_mini_batches": 4,
+      "learning_rate": 0.0004,
+      "schedule": "adaptive",
+      "gamma": 0.99,
+      "lam": 0.95,
+      "desired_kl": 0.01,
+      "max_grad_norm": 1.0
+    },
+    "logger": "tensorboard"
+  },
+  "args": {
+    "name": "selection_train/model022_rep1",
+    "iterations": 1000,
+    "num_envs": 4096,
+    "seed": 1,
+    "device": "cuda",
+    "overwrite": true,
+    "reward": [
+      "STILL_IN_AIR=1.0616224413600355",
+      "DISTANCE_OFF_TARGET=-2.0527986498795388",
+      "TILTING=-0.5851741376489858",
+      "SPINNING=-0.016190842049471913",
+      "CORRECTION_SIZE=-0.07253042411756089",
+      "LATE_TO_B=-0.2621138606535757",
+      "CRASHING=-155.4032086526747"
+    ],
+    "healthy_frac": 0.2,
+    "entropy_coef": null,
+    "init_std": null
+  },
+  "observation_size": 23,
+  "torch": "2.11.0+cu130"
+}
