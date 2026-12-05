@@ -251,7 +251,7 @@ def make_receipt(args) -> dict:
         code[str(rel).replace("\\", "/")] = digest[:12]
     # the policy files the batch can fly (pathlib.Path, so not kept in "settings")
     policies = {}
-    for drone in ("d1", "d2"):
+    for drone in ("d1", "d2", "d3"):
         path = getattr(args, drone, None)
         if path is not None:
             digest = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()

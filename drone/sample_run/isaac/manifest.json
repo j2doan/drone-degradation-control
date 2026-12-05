@@ -1,6 +1,6 @@
 {
-  "created": "2026-11-27T20:12:44-08:00",
-  "command": "--name sample_isaac --seeds 1 2 3 4 5 6 7 8 9 10 --headless --drones d0 d1 d2 --d2 training/d2_residual_ppo_memory/policy.pt --d2_k 4",
+  "created": "2026-11-27T19:36:00-08:00",
+  "command": "--name sample_isaac --seeds 1 2 3 4 5 6 7 8 9 10 --headless --drones d0 d1 d2 d3 --d2 training/d2_residual_ppo_memory/policy.pt --d2_k 4 --d3 training/d3_ppo_no_controller/policy.pt",
   "sim": "isaac",
   "isaaclab_revision": "49139e160130162815dac27da335826d0d1e7fc0",
   "python": "3.12.13",
@@ -99,7 +99,8 @@
     "drones": [
       "d0",
       "d1",
-      "d2"
+      "d2",
+      "d3"
     ],
     "hide_ui": true,
     "physics_gpu": 0
@@ -112,12 +113,16 @@
     "d2": {
       "path": "training/d2_residual_ppo_memory/policy.pt",
       "sha256": "37451ce8d6d12fcdcaee480db3b3e56515217d7a45ad91e3efee5feefbec15e3"
+    },
+    "d3": {
+      "path": "training/d3_ppo_no_controller/policy.pt",
+      "sha256": "12c9a215ec06db3186fa0235505a3445fbc97a52bf15af3a48f82397d3bcba24"
     }
   },
   "code_sha256": {
     "01_inspect_drone.py": "51bd9d8889d2",
     "02_fly_one.py": "ec6e5bef8c7a",
-    "03_fly_batch.py": "ff69c77c7a57",
+    "03_fly_batch.py": "fce3cdc51081",
     "analysis/__init__.py": "00cabb326c32",
     "analysis/metrics.py": "9bbdfdf43491",
     "analysis/plots.py": "e6c91bb345f6",
@@ -127,7 +132,7 @@
     "controllers/test_pid.py": "37ea9dd9ef49",
     "core/__init__.py": "e3b0c44298fc",
     "core/drone_registry.py": "b7b309ed97da",
-    "core/flight_setup.py": "9e0fb761c12a",
+    "core/flight_setup.py": "03b0ed4718bf",
     "core/test_drone_registry.py": "10aeb6ff9792",
     "faults/__init__.py": "b6dcb98f920f",
     "faults/test_faults.py": "cf52fcc26be1",
@@ -163,11 +168,19 @@
     "training/d2_residual_ppo_memory/test_select_d2.py": "b8ad61ce2077",
     "training/d2_residual_ppo_memory/test_train_d2.py": "7211de849c17",
     "training/d2_residual_ppo_memory/train_d2.py": "68ff4fa46c86",
+    "training/d3_ppo_no_controller/__init__.py": "e3b0c44298fc",
+    "training/d3_ppo_no_controller/evaluate_d3.py": "73ec3a3e2092",
+    "training/d3_ppo_no_controller/rewards.py": "51503b0a8435",
+    "training/d3_ppo_no_controller/select_d3.py": "93f8f7f36de5",
+    "training/d3_ppo_no_controller/test_d3.py": "b49242fe4f89",
+    "training/d3_ppo_no_controller/train_d3.py": "f76f1a7b923f",
     "training/shared/__init__.py": "e3b0c44298fc",
-    "training/shared/batched_sim.py": "c2ecc651495c",
-    "training/shared/check_batched_sim.py": "3f4c771d9be6",
-    "training/shared/load_policy.py": "946063a03f2c",
-    "training/shared/test_batched_sim.py": "a15e78fd537d",
-    "training/shared/test_load_policy.py": "e0b6becaab86"
+    "training/shared/batched_sim.py": "a0efc01c78d2",
+    "training/shared/check_batched_sim.py": "d8fe80c81dc4",
+    "training/shared/load_policy.py": "748306fe6a0e",
+    "training/shared/ppo.py": "156c73ff2f26",
+    "training/shared/test_batched_sim.py": "57718e4726d5",
+    "training/shared/test_load_policy.py": "8c2dfb6f7be4",
+    "training/shared/test_ppo.py": "12698a6c1f60"
   }
 }
