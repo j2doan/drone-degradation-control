@@ -1,0 +1,73 @@
+{
+  "rewards": {
+    "STILL_IN_AIR": 1.062,
+    "DISTANCE_OFF_TARGET": -2.053,
+    "TILTING": -3.0,
+    "SPINNING": -0.01619,
+    "COMMAND_CHANGE": -0.2,
+    "LATE_TO_B": -0.2621,
+    "CRASHING": -155.4
+  },
+  "ppo": {
+    "hidden_dims": [
+      256,
+      128,
+      64
+    ],
+    "init_std": 0.5,
+    "num_steps_per_env": 24,
+    "num_learning_epochs": 4,
+    "num_mini_batches": 4,
+    "learning_rate": 0.0004,
+    "desired_kl": 0.01,
+    "max_kl": 0.05,
+    "gamma": 0.99,
+    "lam": 0.95,
+    "clip_param": 0.2,
+    "value_loss_coef": 1.0,
+    "entropy_coef": 0.001,
+    "max_grad_norm": 1.0,
+    "save_interval": 50,
+    "save_at": []
+  },
+  "args": {
+    "name": "tune_tilt3_cc20_s2",
+    "iterations": 1000,
+    "num_envs": 4096,
+    "seed": 2,
+    "device": "cpu",
+    "net_device": "mps",
+    "threads": 2,
+    "overwrite": false,
+    "reward": [
+      "TILTING=-3",
+      "COMMAND_CHANGE=-0.2"
+    ],
+    "healthy_frac": 0.2,
+    "entropy_coef": null,
+    "init_std": null,
+    "resume": null,
+    "save_at": [],
+    "print_every": 25
+  },
+  "observation_size": 23,
+  "torch": "2.15.0",
+  "validation": {
+    "run": "tune_tilt3_cc20_s2",
+    "seeds": 100.0,
+    "survivable_faults": 99.0,
+    "crashes": 1.0,
+    "survivable_crashes": 0.0,
+    "crash_rate": 0.0,
+    "no_arrival_rate": 0.0,
+    "duration_s": 10.78,
+    "recovery_s": 0.8900000000000001,
+    "max_tilt_deg": 12.932092598652012,
+    "smoothness": 0.047099437417049556,
+    "final_dist_m": 0.027602320348091427,
+    "alt_loss_m": 0.13326205620100726,
+    "max_dev_m": 0.12730796624943214,
+    "healthy_final_dist_m": null,
+    "S": 0.9898824536422797
+  }
+}

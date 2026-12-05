@@ -17,12 +17,15 @@ Run (from the drone folder):
     # a trained D2 (k = 4) as well
     ./run.sh 03_fly_batch.py --name d2_10 --runs 10 --headless \
         --d2 data/d2/<name>/policy.pt --d2_k 4
+    # a trained D3 (PPO, no controller) as well
+    ./run.sh 03_fly_batch.py --sim mujoco --name d3_10 --runs 10 --headless \
+        --d3 data/d3/<name>/policy.pt
 
 Each seed has its own random curved path; seeds >= 1 also get a random fault (seed 0 is
 the healthy reference). Every available drone flies every seed, or only those named
 with --drones: d0 (the PID), d1 (the selected D1 policy shipped in
 training/d1_residual_ppo/policy.pt, or the one given with --d1), and, only when given,
-d2 (--d2, a policy that sees its last --d2_k observations).
+d2 (--d2, a policy that sees its last --d2_k observations) and d3 (--d3).
 --summary_only writes only manifest.json and summary.csv (for large evaluations).
 Output in data/<name>/:
     manifest.json: receipt (simulator, GPU, versions, gains, settings, code hashes)
@@ -81,6 +84,12 @@ parser.add_argument(
     help="Observations the D2 policy was trained to see (its --k). Default: 4.",
 )
 parser.add_argument(
+    "--d3",
+    default=None,
+    help="A D3 policy.pt (training/d3_ppo_no_controller/train_d3.py) to fly as d3, "
+    "relative to the drone folder or absolute. Default: none, d3 does not fly.",
+)
+parser.add_argument(
     "--summary_only",
     action="store_true",
     help="Write only manifest.json and summary.csv: no per-flight CSV, plot or JSON.",
@@ -98,10 +107,11 @@ DRONE_DIR = pathlib.Path(__file__).resolve().parent
 args.d1 = DRONE_DIR / args.d1
 if not args.d1.is_file():
     parser.error(f"--d1: no file {args.d1}")
-if args.d2 is not None:
-    args.d2 = DRONE_DIR / args.d2
-    if not args.d2.is_file():
-        parser.error(f"--d2: no file {args.d2}")
+for _name in ("d2", "d3"):
+    if getattr(args, _name) is not None:
+        setattr(args, _name, DRONE_DIR / getattr(args, _name))
+        if not getattr(args, _name).is_file():
+            parser.error(f"--{_name}: no file {getattr(args, _name)}")
 if args.d2_k < 1:
     parser.error("--d2_k must be >= 1")
 if args.drones is not None:
@@ -112,10 +122,10 @@ if args.drones is not None:
             parser.error(
                 f"--drones: unknown drone {name!r}; expected one of {list(DRONES)}"
             )
-        if name == "d2" and args.d2 is None:
-            parser.error("--drones: d2 needs a trained policy: add --d2 <policy.pt>")
-        if name == "d3":
-            parser.error("--drones: d3 has no trained policy to load")
+        if name in ("d2", "d3") and getattr(args, name) is None:
+            parser.error(
+                f"--drones: {name} needs a trained policy: add --{name} <policy.pt>"
+            )
 
 RUN_DIR = DRONE_DIR / "data" / args.name
 # no duplicates
@@ -138,7 +148,7 @@ if RUN_DIR.exists():
 
 def main():
     from core.drone_registry import available, register_policy
-    from training.shared.load_policy import TorchScriptPolicy
+    from training.shared.load_policy import ThrustPolicy, TorchScriptPolicy
 
     register_policy("d1", TorchScriptPolicy(args.d1))
     if args.d2 is not None:
@@ -146,6 +156,8 @@ def main():
 
         # D2's network sees the last d2_k observations, stacked by HistoryPolicy
         register_policy("d2", HistoryPolicy(TorchScriptPolicy(args.d2), args.d2_k))
+    if args.d3 is not None:
+        register_policy("d3", ThrustPolicy(args.d3))
     drones = [d for d in available() if args.drones is None or d.name in args.drones]
     # with Isaac the process ends when the `with` block exits, so all saving happens
     # inside it

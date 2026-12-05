@@ -13,8 +13,14 @@ simulators/mujoco_backend.py: PID -> thrusts -> + correction -> 6 N cap -> motor
 mass, inertia and allocation matrix from the MuJoCo model, no drag);
 test_batched_sim.py and check_batched_sim.py compare it with MuJoCo and Isaac.
 
+mode="replace" flies D3 instead (PPO, no controller): the PID is not run and the action
+is the four motor thrusts themselves (load_policy.action_to_thrust: -1..1 -> 0..6 N).
+Everything after that is the same chain: cap -> motor model -> fault -> physics.
+
 A flight ends with a crash (the crash rule of analysis/metrics.py) or when its run time
-is over (a time-out). Finished drones start a new flight at once. The observation is
+is over (a time-out). In "replace" mode a drone farther than LOST_DIST from its target
+point is also ended as a crash: nothing else stops a drone without a controller from
+flying away. Finished drones start a new flight at once. The observation is
 core/drone_registry.make_observation, so a trained policy flies in the normal scripts
 unchanged.
 
@@ -48,6 +54,8 @@ from paths.curve import LENGTH_RANGE, sample_path
 from sensors.noise import ImuNoise
 from simulators.mujoco_backend import ALLOCATION, INERTIA, MASS
 
+from training.shared.load_policy import action_to_thrust
+
 # Training seeds start here, far above the evaluation seeds (0, 1, 2, ...).
 TRAIN_SEED_BASE = 1_000_000
 REWARD_NAMES = (
@@ -59,10 +67,18 @@ REWARD_NAMES = (
     "LATE_TO_B",
     "CRASHING",
 )
+# D3 has no correction to keep small; it pays for changing its motor commands instead
+D3_REWARD_NAMES = tuple(
+    "COMMAND_CHANGE" if k == "CORRECTION_SIZE" else k for k in REWARD_NAMES
+)
+MODES = ("residual", "replace")  # D1/D2, D3 (core/drone_registry.MODES without "pid")
+# [m]; "replace" mode only: a drone this far from its target point has flown away
+LOST_DIST = 3.0
 
 
 class BatchedDroneSim:
-    """N drones, each flying its own seeded flight with a residual correction."""
+    """N drones, each flying its own seeded flight with a residual correction (D1/D2),
+    or with the policy commanding the motors itself (D3, mode="replace")."""
 
     num_actions = NUM_MOTORS
     num_obs = len(OBS_NAMES)
@@ -79,15 +95,21 @@ class BatchedDroneSim:
         healthy_frac: float = 0.2,
         num_routes: int = 2048,
         seeds=None,
+        mode: str = "residual",
     ):
-        """rewards: any object with the REWARD_NAMES attributes (a rewards.py module).
+        """rewards: any object with the REWARD_NAMES attributes (a rewards.py module);
+        with mode="replace", the D3_REWARD_NAMES attributes.
 
         seeds: fixed flight seeds, one per drone (no restarts); default random. With
         fixed seeds a flight matches the batch runner's flight of that seed: seed 0 is
         healthy, every other seed gets sample_fault (healthy_frac is ignored), and each
         drone gets that seed's motors and IMU noise.
         """
-        self.reward_weights = {k: float(getattr(rewards, k)) for k in REWARD_NAMES}
+        if mode not in MODES:
+            raise ValueError(f"unknown mode {mode!r}; expected one of {MODES}")
+        self.mode = mode
+        names = REWARD_NAMES if mode == "residual" else D3_REWARD_NAMES
+        self.reward_weights = {k: float(getattr(rewards, k)) for k in names}
         self.num_envs, self.device = num_envs, torch.device(device)
         self.speed, self.hold, self.max_thrust = speed, hold, max_thrust
         self.healthy_frac = healthy_frac
@@ -253,7 +275,8 @@ class BatchedDroneSim:
         )
 
     def step(self, action: torch.Tensor):
-        """Fly one 0.01 s step with corrections `action` (N, 4), clipped to [-1, 1].
+        """Fly one 0.01 s step with `action` (N, 4), clipped to [-1, 1]: the
+        corrections ("residual" mode) or the motor commands themselves ("replace").
 
         Returns (obs, reward, crashed, timed_out); drones that crashed or timed out
         have already started a new flight, and obs is their first observation.
@@ -261,13 +284,25 @@ class BatchedDroneSim:
         action = action.to(self.device).clamp(-1.0, 1.0)
         sp, sp_vel = self._targets()
         t = self.step_count * SIM_DT
-        # spin rate from the noisy gyro, as in the simulator backends
-        wrench = self.pid.compute(self.pos, self.vel, self.quat, self.gyro, sp, sp_vel)
-        thrust_cmd = (wrench @ self.alloc_pinv.T).clamp(min=0.0)
-        thrust_cmd = combine(thrust_cmd, action, "residual").clamp(min=0.0)
+        if self.mode == "residual":
+            # spin rate from the noisy gyro, as in the simulator backends
+            wrench = self.pid.compute(
+                self.pos, self.vel, self.quat, self.gyro, sp, sp_vel
+            )
+            thrust_cmd = (wrench @ self.alloc_pinv.T).clamp(min=0.0)
+            thrust_cmd = combine(thrust_cmd, action, "residual").clamp(min=0.0)
+            self.pid.set_saturated((thrust_cmd > self.max_thrust).any(dim=1))
+        else:  # D3: no PID, the policy's thrusts go straight to the cap
+            thrust_cmd = combine(None, action_to_thrust(action), "replace").clamp(
+                min=0.0
+            )
         capped = thrust_cmd.clamp(max=self.max_thrust)
         self.thrust_cmd = thrust_cmd  # before the cap, as the flight CSV logs it
-        self.pid.set_saturated((thrust_cmd > self.max_thrust).any(dim=1))
+        if self.mode == "replace":
+            # step-to-step change of the capped commands [N]; a flight's first step
+            # has no previous command
+            first = (self.step_count > 0).unsqueeze(1)
+            command_change = (capped - self.last_thrust) * first
         applied = self.motors.step(capped)
         # the fault scales the faulty motor's delivered thrust from its onset on
         hit = torch.nn.functional.one_hot(self.fault_motor, NUM_MOTORS).bool()
@@ -284,6 +319,8 @@ class BatchedDroneSim:
         crashed = (
             (self.pos[:, 2] < CRASH_MIN_Z) & (self.step_count * SIM_DT > CRASH_GRACE_T)
         ) | (cos_tilt < math.cos(math.radians(CRASH_MAX_TILT_DEG)))
+        if self.mode == "replace":
+            crashed = crashed | ((sp - self.pos).norm(dim=1) > LOST_DIST)
         timed_out = (self.step_count >= self.run_steps) & ~crashed
         w = self.reward_weights
         # the target point has stopped at B, but the drone has not arrived
@@ -295,7 +332,11 @@ class BatchedDroneSim:
             + w["DISTANCE_OFF_TARGET"] * (sp - self.pos).norm(dim=1)
             + w["TILTING"] * (1.0 - cos_tilt)
             + w["SPINNING"] * self.ang_vel.pow(2).sum(dim=1)
-            + w["CORRECTION_SIZE"] * action.pow(2).sum(dim=1)
+            + (
+                w["CORRECTION_SIZE"] * action.pow(2).sum(dim=1)
+                if self.mode == "residual"
+                else w["COMMAND_CHANGE"] * command_change.pow(2).sum(dim=1)
+            )
             + w["LATE_TO_B"] * late.float()
             + w["CRASHING"] * crashed.float()
         )
