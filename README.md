@@ -707,3 +707,7 @@ data/
   ```
 - Isaac prints harmless "Failed to find rigid body" warnings at shutdown and a few
   "[Error]" lines at startup.
+
+## Contributions and AI use
+
+See [AI_USE.md](AI_USE.md) for details of the AI tools, prompts and testing used in this project.
