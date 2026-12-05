@@ -11,8 +11,8 @@ We use AI tools as long as we understand the resulting work. Our standard is tha
 
 | Member | Models |
 |---|---|
-| Jacob Doan | Claude Opus 5.5, Claude Sonnet 5.5 |
-| Bryan Zhang | GPT 6.1 Sol |
+| Jacob Doan | Claude Sonnet 5.5, Claude Opus 5.5, Claude Fable 5.2 |
+| Bryan Zhang | GPT 6.1 Sol, Claude Opus 5.5, Claude Fable 5.2 |
 | Yi-Hsuan Kuo | Claude Opus 5.5 |
 | Jeremy Cho | Claude Sonnet 5.5 |
 
@@ -40,9 +40,8 @@ machines to confirm it worked. A change was kept only after it passed these chec
 
 ## Prompt appendix
 
-The prompt appendix in this directory archive the team's major prompts used throughout the project. These files document our original intended instructions, plans, approaches, and guidance provided to AI assistants during development.
+The prompt appendix in this repository archives the team's major prompts used throughout the project, with one folder per member holding an AGENTS.md and plan files in date order. These files document our original intended instructions, plans, approaches, and guidance provided to AI assistants during development.
 
-The appendix is not a collection of raw, unmodified files or prompts. Some documents have been lightly edited and polished with AI assistance for clarity, grammar, and consistency as part of preparing a final deliverable. However, the original content, intent, and wording of the team's plans have been preserved to reflect our own thinking and decision-making.
+The appendix is not a collection of raw, unmodified files or prompts. Some documents have been lightly edited and polished with AI assistance for clarity, grammar, and consistency as part of preparing a final deliverable. Where work was directed in conversation rather than in a written plan, the plan file was written up afterwards from the saved conversations and notes, so it summarizes what was asked rather than reproducing the prompts. The original content, intent, and wording of the team's plans have been preserved to reflect our own thinking and decision-making.
 
 The appendix is intended to provide transparency into how we planned and directed AI-assisted work, rather than reproduce complete conversation histories or transcripts. It contains the bulk of the prompts and planning documents used throughout the project; however, some prompts may be missing because their original records were not retained or could no longer be recovered.
-

@@ -57,7 +57,7 @@ Basically, I want D0 and the pipeline COMPLETELY set up, or at least 99% working
 3. Am I forgetting anything else so far?
 4. If I grant you access to another repo outside of this directory, would you be able to review my teammates' work?
    - For context, there are 3 directories:
-     - a. This `isaacsim-test` directory: my own workshop, with my personal notes and experiments.
+     - a. This directory: my own workshop, with my personal notes and experiments.
      - b. The team's shared scratch repository, where teammates send each other collaborative or AI-generated code.
        It may not work, but we send our work in separate folders, and we can pull each other's work and experiment
        with it. Every week, I copy the `drone` directory from here into that repo by hand. I do not work in that repo

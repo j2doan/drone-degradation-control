@@ -1,102 +1,86 @@
-# AGENTS.md: instructions for AI assistants working on this paper
+# Instructions for coding assistants: the report and the literature
 
-Read `PLAN.md` first (what we are doing and what is decided), then `RESEARCH_OVERVIEW.md` (teammate summary), then the
-`drone/` docs (`README.md`, `EXPERIMENT_DESIGN.md`) for how the code runs. If these disagree with each other, say so and
-ask which is current. Do not silently pick one.
+This is the instruction file my assistant sessions start from. It covers the written report and the reading behind it. The
+experiments belong to the rest of the team; their results are inputs to the report.
 
-## 1. The project in four lines
+## The project
 
-- Simulated quadrotor (ARL Robot 1, Isaac Sim / Isaac Lab; MuJoCo backend also exists) flies a seeded curved path from A to B.
-- One random motor suddenly loses 10 to 50% of its thrust once per flight, at a random time while travelling. A crash is an automatic fail.
-- Four drones on identical flights: D0 PID, D1 PID + residual PPO, D2 D1 + history window, D3 PPO alone.
-- Questions: when does residual PPO beat the PID, does a history window help, and how much history is enough.
+A simulated quadrotor flies a random curved path from A to B while one motor suddenly loses 10-50% of its thrust. A crash is an
+automatic fail. The controllers are never told about the fault.
 
-## 2. Ground rules
+| Drone | Controller | Learned part |
+|---|---|---|
+| D0 | PID | none |
+| D1 | PID | residual PPO: a bounded correction added to the PID's four thrusts |
+| D2 | PID | D1 plus memory of the last k observations (k = 4) |
+| D3 | none | PPO that sets the four motor thrusts itself |
 
-**Claims**
-- Do not claim something works unless it was run. Mark unrun code and unrun experiments as such.
-- Never invent results, numbers, citations, DOIs, author names or page ranges. If a detail is unknown, leave a visible placeholder
-  such as `[RESULT]` or `[VERIFY]`.
-- Do not write "nobody has tested history", "PPO is our novelty", "continual/online learning", or "low compute cost". See `PLAN.md`
-  section 2 for the claims we can and cannot make. Kim et al. (arXiv 2505.08223) already use history over a PID.
-- Use hedges that match the evidence: `run1` has 11 flights where loss, motor, onset and path vary together, so call it a lead, not a threshold.
-- Say what the policies see: onboard state, noisy IMU and their own last thrust commands. Not the fault, not the camera, not LiDAR.
-- State the limitation that velocity and orientation come from simulator ground truth.
+All four fly the same seeded flights. Every drone reads the same 23-number observation (D2 sees 92 values, four stacked). A
+level hover is possible only up to about 49.3% thrust loss on one motor, so a crash below that is the controller's failure.
 
-**Experiment integrity**
-- All four drones use the same scenario, seeds, fault timing and metrics. Change the benchmark spec only by team agreement and record it
-  in `EXPERIMENT_DESIGN.md`.
-- Never feed the fault columns (`fault_active`, `fault_motor`, `fault_loss`) or `thrust_applied_*` to a policy. Together with
-  `thrust_cmd_*`, `thrust_applied_*` reveals the fault and turns the policy into an oracle.
-- The camera is logged only. Do not add it to any observation without a team decision.
-- The training reward is not an evaluation metric. Compare drones on the same fixed test seeds.
-- Crash rate is the first ranking criterion. Final distance to B is blank for a crashed flight.
+The report asks three questions: where a hand-tuned PID stops being enough, what a residual correction adds, and what memory and
+removing the PID change.
 
-**Working with the code**
-- Ask before installing packages or starting long training runs.
-- Keep `drone/` free of machine-specific paths; use a named constant at the top of the file if unavoidable.
-- Do not commit generated data (`data/*` except the shipped `data/run1/`, and `rl/runs/`).
-- `launch_simulation()` exits the whole Python process when its `with` block ends. Do all saving and plotting inside the block.
-- Most Isaac Lab modules can only be imported after the simulator starts, so imports go inside functions.
-- Keep scripts small and comment the physics and sensor choices that are not obvious.
-- A flight must be reproducible: same seed gives the same flight (GPU physics may differ in the last digits).
+## How I work with the assistant
 
-## 3. Facts to get right
+- **Read the source first.** Papers are read in full, or as abstract plus summary, and the entry says which. The assistant
+  summarizes; I check each summary against the paper.
+- **Never invent** numbers, citations, DOIs, author names or page ranges. Where a detail is unknown, leave a visible
+  `[VERIFY]` or `[RESULT]` and say so.
+- **Every number in the report comes from a teammate's result file.** I do not compute results myself, and I re-check a number
+  against its source before it goes in.
+- **Ask before** installing packages, starting long runs, or pushing anything.
+- The assistant may draft; I review and approve every sentence, and I can explain every citation.
 
-| Item | Value |
-|---|---|
-| Logging rate | 100 Hz (0.01 s physics step); camera 10 Hz only with `--camera` |
-| Policy rate | **Undecided.** Do not state one. Isaac Lab's env step is 0.1 s; the log is 100 Hz |
-| Policy observation | 26 values: target position relative (3), target velocity relative (3), velocity (3), orientation (4), angular velocity (3), noisy IMU accel (3) and gyro (3), last thrust command (4) |
-| D1/D2 output | correction up to +/-1 N per motor added to the PID thrust, then capped to 0 to 6 N |
-| D3 output | the 4 motor thrusts directly |
-| Fault | one motor, 10 to 50% loss, applied to motor output after the motor model; feasibility flag records whether hover was physically possible |
-| Crash rule | height below 0.30 m after the first 0.5 s, or tilt above 60 degrees |
-| Recovery | within 0.05 m of target altitude and stays 0.5 s |
-| Arrival | within 0.10 m of B |
-| Drone naming | D0 to D3 (older notes: arms A to D, with arm B = D3 and arm C = D1) |
-| IMU | proper acceleration (about +9.81 m/s^2 on z at hover); first row reads 0 |
-| Healthy baseline | `data/run1`: D0 recovered up to 30% loss, crashed from 42% (n = 11) |
+## Claims
 
-## 4. Writing the paper
+**The report cannot claim**
+- that nobody uses history (Kim et al. do), or that PPO is what is new (Chen et al. use it);
+- that little work uses onboard-only data;
+- online or continual learning;
+- that one learned controller is significantly safer than another: the final-test crash rates differ, but no significance test
+  was run, and the report says so;
+- that D3 used the same training pipeline as D1 and D2.
 
-**Format**
-- The paper is in LaTeX. Bibliography lives in `reference.bib`; keys are `mueller2014`, `sun2021`, `sharma2021`, `chen2025`, `kim2025`.
-- Reference list style: numbered, author-year entries (Last, First, ... Year. "Title." Venue volume(issue): pages. [Link]),
-  as in the course template. Always include the reference number.
-- Tables: use only `\toprule`, `\midrule`, `\bottomrule` (booktabs-style rules) and `tabular`. No other external packages.
-  If the template raises "not in outer par mode" or a floatrow error, the cause is usually a `table` nested inside another float or box.
-  Ask for the exact error and the surrounding lines before changing the template.
-- Summaries for teammates go in Markdown. Avoid em dashes and filler.
+**The report can claim**
+- a controlled comparison of four controllers on identical seeded flights, isolating three design choices: residual correction,
+  memory, and keeping the PID;
+- where a hand-tuned PID stops being enough (about 35% loss);
+- that learned controllers fail within about one point of the physical limit;
+- onboard flight data only, with simulator state stated as a limitation;
+- a final test set flown once, after every policy was frozen.
 
-**Citations**
-- Verified against the source or its listing: Chen et al. 2025, Kim et al. 2025, Sharma et al. 2021, Sun et al. 2021 (details from the reference
-  list of Chen et al.), Mueller and D'Andrea 2014.
-- Treat as unverified until checked: Silver et al. 2018, Johannink et al. 2019, Neural-Fly (O'Connell et al. 2022), Mnih et al. 2015,
-  the Air Learning author list, the meta-RL ICAS 2022 paper, arXiv 2509.07707, and anything marked `[VERIFY]`.
-- Attribute claims to the paper that actually makes them. Example: the IMU spin-rate limit comes from Ke et al. (T-RO 2023) via
-  Chen et al., not from Mueller and D'Andrea.
-- Quotes: keep to under 15 words and one per source; paraphrase otherwise.
+State plainly what the policies see: onboard state, a noisy accelerometer and gyro, and their own last thrust commands. Not the
+fault, not the camera, not LiDAR. Velocity and orientation come from the simulator, and the report says so.
 
-**Positioning language**
-- Good: "a controlled comparison of PID, residual PPO, residual PPO with history, and PPO alone under sudden partial thrust loss in
-  one motor, on a fixed seeded test set."
-- Good: "complementary to vision-based state estimation (Sun et al.), which we sidestep by using simulator state."
-- Avoid: superlatives, "first", "novel" without a search that supports it.
+## Citations
 
-## 5. When to stop and ask
+- Attribute a claim to the paper that actually makes it. Example: the IMU spin-rate limit comes from Ke et al. via Chen et al.,
+  not from Mueller and D'Andrea.
+- A reference is checked against the publisher, arXiv, PMLR, JMLR or OpenAlex record before it enters the bibliography. Anything
+  written from memory is marked `[VERIFY]` until then.
+- Keep quotes under 15 words and one per source; paraphrase otherwise.
+- Positioning language: "a controlled comparison", never "first" or "novel" without a search that supports it.
 
-- A metric tolerance, crash rule, severity range, seed count, or the history-length sweep would change. These are team decisions.
-- A result contradicts `run1` or the README.
-- You are about to use a source you could not open or verify.
-- A request would feed privileged information (fault, applied thrust, clean IMU, camera) to a policy.
-- Training is expected to take long, or a package must be installed.
+## Writing the report
 
-## 6. Glossary
+- The report is in LaTeX with a numbered, author-year reference list in the course template's style.
+- Tables use only `\toprule`, `\midrule`, `\bottomrule` and `tabular`. A "not in outer par mode" error usually means a `table`
+  nested inside another float or box.
+- Notes for teammates go in Markdown, without em dashes or filler.
+- Use one set of terms throughout: D0 to D3, "survivable", S, the two selection gates, "final test" for the seeds flown once and
+  "held-out" for the earlier development set.
+- Seed sets stay separate: training seeds start at 1,000,000; validation seeds choose everything; the final test is flown once.
 
-- **Residual RL:** the policy outputs a correction added to a classical controller's command instead of the full command.
-- **History window:** the last k observations given to the policy, plus a flag marking which slots hold real readings.
-- **Oracle:** a controller told the true fault. An upper bound, not in the current design (see open decision 5 in `PLAN.md`).
-- **Seed:** fixes one flight (path, fault, IMU noise). Seed 0 is always healthy.
-- **Feasibility:** whether the damaged drone could physically hover with the motor limits. A crash in an infeasible case is not the controller's fault.
-- **Headless:** run the simulator without a window.
+## When to stop and ask
+
+- A metric tolerance, crash rule, severity range, seed count or selection rule would change.
+- Two sources disagree about a number or a convention, such as the standard-deviation convention.
+- A source cannot be opened or verified.
+- A request would feed privileged information (the fault, the applied thrust, the clean IMU, the camera) to a policy.
+
+## AI use
+
+I used an AI coding assistant for the literature summaries, the code checks, the BibTeX checks and drafts of the Results,
+Discussion and Conclusion. I reviewed and approved every sentence, and every number was taken from the teammates' result files,
+not computed by me.

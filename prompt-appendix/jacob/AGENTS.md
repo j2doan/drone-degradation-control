@@ -1,70 +1,112 @@
-# DSC180A Capstone Project
+# DSC 180A Capstone: instructions for coding assistants (Jacob's workspace)
 
-## Restrictions
+This is the instruction file that every coding-assistant session in my workspace starts from. It is the end-of-Q1 version
+of the file I submitted at checkpoint 1. Its history is in the plan files next to it: each `planN/PLAN.md` is one major
+piece of work, in date order.
 
-You have permission to access the following directories:
-- This current one.
-- `/d/isaac/` (contains `IsaacLab/` and `isaacsim/`).
+## Project
 
-- The experimental repo outside of this directory is used to share code with teammates in an informal manner. Treat that repo as read-only. Never push or pull, never
-  edit teammates' work there.
+We study internal degradation of a simulated quadrotor: one motor suddenly loses 10-50% of its thrust in flight. A
+controller must still fly the drone safely from point A to point B. **A crash is an automatic fail.** The controllers are
+never told about the fault; they must infer it from how the drone behaves.
 
-Approved directories will be added accordingly if more access is required.
+| Drone | Controller | Learned part |
+|---|---|---|
+| D0 | PID (our own, pure PyTorch) | none (baseline) |
+| D1 | PID | residual PPO: a bounded correction added to the PID's four motor thrusts |
+| D2 | PID | D1 plus memory of the last k observations |
+| D3 | none | PPO from scratch (outputs the four thrusts) |
 
-This is a **personal workshop / testing environment**. Do not do anything GitHub-related here (no git init, commits,
-pushes). The user copies `drone/` to other repos by hand.
+Team split in Q1: I build D0, D1 and the shared pipeline and do QA; one teammate builds D2 (depends on D1); one builds D3;
+one writes the paper and the literature review.
 
 ## How to work with me
 
-- **Think simple.** Simplify the task as much as possible and get something, anything, to work. Complexity comes later.
-- **Ask before installing.** Read-only commands and running scripts are fine. Ask before installing packages, cloning repos, or launching long training runs.
-- **Report faithfully.** If something fails or was skipped, say so with the output.
-- **Explain for a data-science background.** The user is strong in data science, newer to robotics/control. Explain
-  control and Isaac concepts in plain terms (analogies welcome) when they come up.
-- The user writes their own reports and participation answers; review and correct them, do not ghost-write unless asked.
-- **Navigate code with graphify, not shell text tools.** Do not use `grep` / `rg` / `cat` / `sed` / `awk` / `head` /
-  `tail` / `find` (or the Grep tool) to explore the workspace: it wastes compute. Use the graph (see "Code graph" below)
-  to find where things live, then the Read tool on just those files/lines (Read is still needed before editing).
+- **Think simple.** Get something to work first; complexity comes later. If a simpler approach exists, say so and push back.
+- **Ask before installing** packages or cloning repos. Read-only commands and running scripts are fine.
+- **Never start a long or overnight training run without my explicit go.** Investigate from saved data first.
+- **Never delete files without my explicit go.** Approving a plan is not permission to delete; ask in chat first.
+- **Report faithfully.** If something fails or was skipped, say so with the output. Do not claim a result you did not run.
+- **State assumptions and surface confusion.** If a request can be read two ways, show both before choosing.
+- **Surgical changes.** Touch only what the task needs; every changed line should trace to the request.
+- **Explain for a data-science background.** I am strong in data science and newer to robotics and control; explain
+  control and simulator concepts in plain terms.
+- **I write my own reports and answers.** Review and correct them; do not ghost-write unless I ask.
+- **Navigate the code with the code-graph tool, not shell text search** (it saves compute); then read only the files or
+  lines it points to.
+- **Manager and workers.** The main session (Opus) talks with me, plans and reviews. Heavy edits, searches and builds go to
+  parallel Sonnet worker agents with narrow tasks. Every worker result is reviewed before it is reported to me.
 
-## Overview and context
+## How I plan
 
-Drones are expensive to test. That is why IsaacSim and PegasusSimulator exist: they have enough detail to render a reasonable amount of physics and graphics, but are not as computationally expensive as modern game engines.
+- A **PLAN.md** holds each major plan (what the week is for, the tasks, the non-negotiables); minor directions go in chat.
+  Plans are kept in date order.
+- Before a plan is finalized, the assistant asks me questions and a second reviewer model checks it; the same review runs
+  again before work is declared done.
+- **Tests are the gate:** each change is run (self-tests, a MuJoCo batch, a headless Isaac run, then the figure is looked
+  at). Numbers in any document come from files that were run, never from memory.
+- I defend each method myself. The assistant may propose; I decide, and I can explain every choice (seeds, rewards,
+  selection rule, metrics).
 
-This capstone uses IsaacSim and IsaacLab (PegasusSimulator is not installed) to:
-1. simulate drones,
-2. collect sensory information (IMU, camera, GPS, pressure sensor, ...),
-3. use that information to train PPO reinforcement-learning algorithms that help the drone stabilize and fly from point A to point B.
+## Study design (fixed)
 
-A second team works on the environment side (obstacles, LiDAR, navigation); their architecture is "residual RL" (a
-classical controller's command plus an RL correction). This team does **internal degradation**.
-
-## Goal
-
-Apply internal degradation to a drone and use an algorithm to make the drone fly from point A to point B safely.
-
-Example: one of the drone's fans generates too much friction and is faulty. Can the controller still work despite the faulty behavior?
-
-## Deliverables
-
-Speed, stability, etc. should be good. **Crashing the drone is an automatic fail.**
-
-## Capstone schedule
-
-1. **First quarter:** get used to IsaacSim and explore only simple models (think a random forest or a basic PPO / RL algorithm).
-2. **Second quarter:** explore more complex models.
+- **Faults:** one random motor loses a random 10-50% of its thrust as a step. Onset is random while the drone travels,
+  between 3 s into the flight and 1 s before the target reaches B (never during the final hover); a faulted flight lasts at
+  least 10 s after the fault. A seed fixes the path, the fault and the sensor noise, so every drone flies identical flights.
+- **Survivable vs unsurvivable:** with the 6 N per-motor cap a level hover is possible up to about 49% loss; crash rates
+  are counted on survivable faults.
+- **Seed splits:** training uses flight seeds from 1,000,000 up; validation uses seeds 1-50 plus 50 severe seeds
+  (40-49% loss); the final test uses seeds 1000-1049 plus 50 severe seeds, written down before flying, flown once, with all
+  policies frozen. A set that every teammate has already seen is never called "test".
+- **Metrics:** crash (height below 0.30 m after 0.5 s, or tilt above 60 degrees), never reaching B, time to arrive,
+  recovery time, altitude lost after the fault, largest tilt, motor smoothness.
+- **D1 selection:** a multi-objective search (Optuna MOTPE: crash rate and a score S) over the 7 reward weights, 32 trials,
+  the Pareto front confirmed with 5 trainings each, then two gates (crash rate and never-reaches-B rate, both at most 2%)
+  and the lowest S. The 73 hand-tuned models from before the formal rule were discarded.
+- **Observation:** 23 values (relative target position and velocity, velocity, orientation, noisy accelerometer, noisy gyro,
+  previous motor commands); never the fault.
 
 ## Environment
 
-| Item | Value |
-|---|---|
-| Device | Legion Pro 5 16IAX10 |
-| OS | Windows 11 Pro 64-bit |
-| CPU | Intel Core Ultra 7 255HX (2.40 GHz, 20-core) |
-| RAM | 64 GB DDR5 (63.4 GB usable) |
-| GPU 0 | Intel integrated graphics (128 MB shared) |
-| GPU 1 | NVIDIA GeForce RTX 5070 Laptop (8 GB VRAM), **the one that must be used** |
-| Storage | C: 1 TB, D: 2 TB |
+- Windows 11, Git Bash or PowerShell (`run.sh` / `run.ps1`); NVIDIA RTX GPU for Isaac Sim; Isaac Lab on the `develop`
+  branch, commit `49139e1` (3.0.0), so many names differ from the online docs. Isaac Sim runs on native Windows, not WSL.
+- Teammates without an NVIDIA GPU use the MuJoCo backend (`--sim mujoco`, CPU, same scripts and outputs).
+- Python: Isaac Lab's own `uv` environment for Isaac runs and GPU training; a local CPU environment inside `drone/` for
+  MuJoCo, tests and tools.
 
-- Shell: Git Bash (PowerShell also works with `drone/run.ps1`; `./run.sh` does NOT work in PowerShell). The standalone IsaacSim GUI is the `isaacsim` function in `.bashrc` (`cd /d/isaac/isaacsim && ./isaac-sim.bat`); the drone scripts do not need it.
-- IsaacLab lives in `/d/isaac/IsaacLab`, **`develop` branch, commit `49139e1` (3.0.0)**, so many names differ from the online docs. Run with `uv run --extra isaacsim ...` from that directory (the `--extra isaacsim` installs Isaac Sim as a Python package in Isaac Lab's venv).
-- IsaacSim runs on **native Windows, not WSL** (in WSL, Vulkan refused the NVIDIA GPU; WSL is unsupported). Teammates without an NVIDIA RTX GPU (e.g. Macs) cannot run Isaac Sim; they use MuJoCo.
+## The repository
+
+`drone/` is the deliverable and is **self-contained**: edits, virtual environments and outputs stay inside it; no
+machine-specific paths except the Isaac Lab path at the top of the launchers; no references to files outside it;
+documentation lives in `drone/README.md`.
+
+```
+drone/
+  README.md          how to run, flags, results, tests, reproducibility
+  run.sh, run.ps1    launchers
+  01_inspect_drone.py, 02_fly_one.py, 03_fly_batch.py
+  core/              flight setup, drone registry (d0-d3)
+  simulators/        the only code that talks to Isaac Sim or MuJoCo
+  controllers/ motors/ faults/ paths/ sensors/ analysis/   simulator-independent
+  training/          batched simulator, D1/D2/D3 training and selection code, shipped policies
+  sample_run/        shipped batches (Isaac and MuJoCo, seeds 1-10, D0-D3)
+  data/              git-ignored: trainings, selection, final tests (structure described in the README)
+```
+
+- **Milestone snapshots:** each is a full copy of `drone/` named by date and stage (D1 built; D2 built; D3 built, the final
+  one). Each must run on its own and carries its own README and `sample_run/`.
+- **Sample runs and hashes:** each batch's manifest stores a hash of every `.py` file, so any edit, even a comment, breaks the
+  match. After code edits the batches are regenerated and the README tables are updated from the new summaries.
+- **Lint:** ruff with its defaults (88 columns); `ruff check`, `ruff check --select E,W,F,I,UP,SIM,RET` and
+  `ruff format --check` must pass.
+- **Comments and docs** describe the code as it is now: no mentions of AI, agents, plans, weeks, to-dos or people; no
+  history ("the old ..."); two spaces before inline comments, no aligned columns; no widows. READMEs are plain language with
+  every number taken from the shipped data.
+- Simulator-independent modules never import a simulator.
+
+## AI use
+
+I use Claude Code (Claude Opus 5.5 and Claude Sonnet 5.5) for most of the coding, under the process above. The team is
+allowed to use AI as long as we understand the code: I can explain what each file does, how the repository is structured,
+how an experiment runs and why it was designed that way. Where a method came from an assistant's suggestion, I reviewed and
+approved it before it ran.
