@@ -298,7 +298,7 @@ height, reaches B at 7.2 s and settles 0.01 m from it.
 
 | D0 (PID): crash | D1 (PID + residual PPO): recovery |
 |---|---|
-| ![Seed 5, D0](sample_run/isaac/seed5/d0/flight.png) | ![Seed 5, D1](sample_run/isaac/seed5/d1/flight.png) |
+| ![Seed 5, D0](drone/sample_run/isaac/seed5/d0/flight.png) | ![Seed 5, D1](drone/sample_run/isaac/seed5/d1/flight.png) |
 
 **Example: a milder fault** (seed 4, Isaac: motor 2 loses 30% at 11.2 s, just before B).
 Both survive, but D0 sinks 0.74 m and needs 6.8 s to climb back, while D1 barely leaves
@@ -306,7 +306,7 @@ the target height.
 
 | D0 (PID) | D1 (PID + residual PPO) |
 |---|---|
-| ![Seed 4, D0](sample_run/isaac/seed4/d0/flight.png) | ![Seed 4, D1](sample_run/isaac/seed4/d1/flight.png) |
+| ![Seed 4, D0](drone/sample_run/isaac/seed4/d0/flight.png) | ![Seed 4, D1](drone/sample_run/isaac/seed4/d1/flight.png) |
 
 ## How D1 was made
 
